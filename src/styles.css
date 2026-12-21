@@ -551,3 +551,16 @@
   .toolbar .zoom-extra { display: none; }
   .symmetry-select { width: 74px; }
 }
+
+/* ---- v0.3.3 全功能审计修复 ---- */
+/* 顶栏在 1100–1560 宽不得裁掉打开/保存/导出：允许换行，zoom-extra 保持可见 */
+.toolbar { flex-wrap: wrap; row-gap: 4px; }
+@media (max-width: 1560px) {
+  .toolbar .zoom-extra { display: inline-block; }
+}
+/* 绘制操作网格：6 字标签在 4 列下截断，改 2 列完整显示 */
+.panel.right .draw-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.panel.right .draw-grid button { overflow: visible; text-overflow: clip; }
+/* 滑杆标签（如辅助层不透明度）不折行 */
+.slider-field { grid-template-columns: minmax(72px, auto) 1fr 40px; }
+.slider-field span { white-space: nowrap; }

@@ -387,4 +387,58 @@ ok(['mono-test', 'tiny-16', 'clearspace', 'minsize'].every((id) => deliveryCheck
 ok(ess.wireframeProject(templates[0].project).layers.every((l) => l.fillNone), '线框视图全描边无填充');
 
 
+
+console.log('== 审计扩充：全量渲染 / 非法输入 / 映射 ==');
+const { renderElement } = await import('../src/elements.ts');
+for (const e of elements) {
+  const out = renderElement(e.id, '#111111', '#222222', '#333333');
+  assert.ok(out.length > 10 && !out.includes('undefined') && !out.includes('NaN'), `元素 ${e.id} 渲染`);
+}
+ok(true, `全部 ${elements.length} 个基础元素渲染无 undefined/NaN`);
+for (const g of glyphs) {
+  const layer = makeLayer('glyph', { glyphId: g.id, x: 0, y: 0, w: 240, h: 240 });
+  const svg = ser2({ ...penProject, layers: [layer] });
+  assert.ok(svg.includes('<path') && !svg.includes('NaN'), `图标 ${g.id} 序列化`);
+}
+ok(true, `全部 ${glyphs.length} 个基础图标序列化`);
+const allTypes = ['rect','circle','blob','spark','ring','pill','triangle','heart','leaf','wave','glyph','text','mascot','svg','element','path','polygon','star','arc','line','image'];
+for (const t of allTypes) {
+  const layer = makeLayer(t, { x: 10, y: 10, w: 300, h: 300, text: 'Lumo', svgInner: '<circle cx="512" cy="512" r="200" fill="#D92D20"/>' });
+  const svg = ser2({ ...penProject, layers: [layer] });
+  assert.ok(svg.startsWith('<svg') && !svg.includes('NaN') && !svg.includes('undefined'), `图层类型 ${t} 序列化`);
+}
+ok(true, `全部 ${allTypes.length} 种图层类型序列化无 NaN/undefined`);
+for (const t of templates) {
+  const v = validateProject(JSON.parse(JSON.stringify(t.project)));
+  assert.ok(v && v.layers.length === t.project.layers.length, `模板 ${t.id} 工程往返`);
+}
+ok(true, `全部 ${templates.length} 个模板工程 JSON 往返`);
+ok(validateProject(null) === null && validateProject({}) === null && validateProject('x') === null,
+  '非法工程输入返回 null 不崩溃');
+const weird = validateProject({ version: 2, name: 42, mode: 'bogus', layers: [{ type: 'rect', x: 'a', w: -5 }, null, { type: 'nope' }] });
+ok(weird === null || (weird.layers.every((l) => Number.isFinite(l.x) && l.w > 0)), '畸形图层被过滤或修正');
+const { recipeForSeed } = await import('../src/recipes.ts');
+ok(recipeForSeed('soft-neumorphic') === 'light-skeuo' && recipeForSeed('cute3d') === 'cute-3d'
+  && recipeForSeed(undefined, 'Kubai 角色图标') === 'kubai' && recipeForSeed() === 'guizang',
+  '灵感案例 -> 预选配方映射');
+const { sanitizeSvg, parseAiConcepts } = await import('../src/ai.ts');
+ok(sanitizeSvg('<svg onload="alert(1)"><script>alert(2)</script><circle r="5"/></svg>')?.includes('script') === false,
+  'AI SVG 清洗去 script/事件');
+let aiErr = '';
+try { parseAiConcepts('not json at all'); } catch (e) { aiErr = e.message; }
+ok(aiErr.includes('JSON'), 'AI 响应非法 JSON 抛明确错误（UI 捕获展示）');
+const { buildLogo, symbolFor, initialOf } = await import('../src/icon.ts');
+ok(buildLogo(1, 'Lumo', 'music player', (await import('../src/icon.ts')).defaultEdit).startsWith('<svg'),
+  'icon.ts buildLogo 可序列化');
+ok(symbolFor('下载视频') === 'download' && initialOf('Lumo') === 'L', 'symbolFor/initialOf');
+ok(showcaseBgs.every((b) => b.css && b.stops?.length >= 2), '展示背景 12 种均有渐变 stops');
+ok(designSystems.every((s) => !s.preset || (s.preset.gridStep > 0 && s.preset.safeInset >= 0 && s.preset.safeInset < 0.5)),
+  '规范预设数值合法');
+ok(inspirationSeeds.every((s) => s.palette.length >= 2 && s.palette.every((c) => /^#[0-9A-Fa-f]{6}$/.test(c))),
+  '灵感种子配色均为合法 HEX');
+const emptyGen = generateConcepts({ name: '', industry: '', concepts: [], styles: [], primary: '#000000', mode: 'logo', seed: 0 }, 12);
+ok(emptyGen.length === 12, '自动生成空输入不崩溃');
+const snapRoundTrip = validateProject(JSON.parse(JSON.stringify({ ...guideProject, swatches: [{ id: 's1', name: '红', color: '#D92D20' }] })));
+ok(snapRoundTrip.swatches?.[0]?.color === '#D92D20', '全局色板工程往返（快照同路径）');
+
 console.log(`\n全部通过：${passed} 项断言`);

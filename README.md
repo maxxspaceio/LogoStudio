@@ -1,4 +1,4 @@
-# 解构坊 LogoStudio v0.3.2
+# 解构坊 LogoStudio v0.3.3
 
 桌面端 Logo / App 图标设计工具（Tauri 2 + React 19 + TypeScript）。
 主色绯红 #D92D20；设计系统见根目录 DESIGN.md（Maxx 设计标准 v1.0）。
@@ -63,7 +63,7 @@
   Android Adaptive（前景/背景分离）、macOS iconset（内收 Squircle）、Tauri 图标集；
   每包附 choices.md（选中候选/配色/验收摘要）。工程 JSON 保存/打开 + localStorage 自动保存与最近工程。
 
-## 功能矩阵（v0.3.2 审计）
+## 功能矩阵（v0.3.2 新增；v0.3.3 全功能审计修复见 docs/audit-0.3.3.md）
 | 领域 | 已有（≤v0.3.1） | v0.3.2 新增 | 仍缺 + 原因 |
 |---|---|---|---|
 | 文字 | 字号/字重/字距/大小写 | 字体选择器 11 款（系统栈）、行高、对齐、多行、文字转轮廓（Inter OFL 拉丁）、中文描摹近似兜底、字标组合预设（横/竖/纯字标/纯图形） | 中文真轮廓需内置 CJK 字体（体积数 MB+授权），暂用描摹近似并标注 |
@@ -81,7 +81,7 @@ npm install
 npm run dev          # 网页预览
 npm run build        # 前端构建
 npm run lint         # oxlint
-npm run check        # sanity 检查（128 项，v0.3.2）（计数/序列化/ICO/ZIP/生成确定性/规范预设等）
+npm run check        # sanity 检查（144 项，v0.3.3）（计数/序列化/ICO/ZIP/生成确定性/规范预设等）
 npm run tauri dev    # 桌面开发（需 Rust 工具链）
 npm run tauri build  # 打包安装包（Windows 需 WebView2 + MSVC）
 ```

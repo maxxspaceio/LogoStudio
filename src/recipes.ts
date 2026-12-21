@@ -78,3 +78,17 @@ export const RECIPES: Recipe[] = [
     external: '需外部模型：复杂物件的拟人化造型；可分环节用不同模型出图后本地描摹。',
   },
 ];
+
+/** 灵感案例 -> 预选生成配方。 */
+export function recipeForSeed(effectId?: string, title = '', tags: string[] = []): string {
+  const hay = `${effectId ?? ''} ${title} ${tags.join(' ')}`.toLowerCase();
+  if (/neumorphic|轻拟物|拟物/.test(hay)) return 'light-skeuo';
+  if (/cute|吉祥物|mascot/.test(hay)) return 'cute-3d';
+  if (/ceramic|陶瓷|worry/.test(hay)) return 'worry-stone';
+  if (/animal|动物|ip/.test(hay)) return 'animal-ip-3d';
+  if (/kubai|角色/.test(hay)) return 'kubai';
+  if (/归藏|歸藏|guizang|模式/.test(hay)) return 'guizang';
+  if (/qiaomu/.test(hay)) return 'qiaomu';
+  return 'guizang';
+}
+

@@ -17,7 +17,7 @@ import {
   type IpDirection, type IpInput,
 } from './ipMascot.ts';
 import { buildShowcaseHtml, recommendShowcase, showcaseBgs } from './showcase.ts';
-import { RECIPES } from './recipes.ts';
+import { RECIPES, recipeForSeed } from './recipes.ts';
 import { download, svgToPng } from './icon.ts';
 import {
   generateAiConcepts, loadAiSettings, saveAiSettings,
@@ -49,19 +49,29 @@ export function SliderField({ label, value, min, max, step = 1, onChange, format
 }
 export function ColorField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
   const hex = /^#[0-9a-fA-F]{6}$/.test(value) ? value : '#000000';
+  const [draft, setDraft] = useState<string | null>(null);
   return (
     <label className="color-field"><span>{label}</span>
       <input type="color" value={hex} onChange={(e) => onChange(e.target.value.toUpperCase())} />
-      <input type="text" value={value} spellCheck={false}
-        onChange={(e) => { if (/^#[0-9a-fA-F]{0,8}$/.test(e.target.value)) onChange(e.target.value.toUpperCase()); }} />
+      <input type="text" value={draft ?? value} spellCheck={false}
+        onChange={(e) => {
+          const v = e.target.value.toUpperCase();
+          if (!/^#[0-9A-F]{0,6}$/.test(v)) return;
+          setDraft(v);
+          // 只在完整合法 HEX 时提交，避免中间态写入图层
+          if (/^#[0-9A-F]{6}$/.test(v)) onChange(v);
+          else if (/^#[0-9A-F]{3}$/.test(v)) onChange('#' + v.slice(1).split('').map((c) => c + c).join(''));
+        }}
+        onBlur={() => setDraft(null)} />
       <small className="color-readout">{colorReadout(hex)}</small>
     </label>
   );
 }
 
 /* ---------- 图层属性 ---------- */
-export function LayerProps({ layer, onPatch, onDuplicate, onDelete }: {
+export function LayerProps({ layer, onPatch, onDuplicate, onDelete, artboard = { w: 1024, h: 1024 } }: {
   layer: Layer;
+  artboard?: { w: number; h: number };
   onPatch: (patch: Partial<Layer>, coalesce?: string) => void;
   onDuplicate: () => void; onDelete: () => void;
 }) {
@@ -81,11 +91,11 @@ export function LayerProps({ layer, onPatch, onDuplicate, onDelete }: {
       </div>
       <div className="align-row">
         <button className="btn small" onClick={() => onPatch({ x: 0 })}>左</button>
-        <button className="btn small" onClick={() => onPatch({ x: (1024 - layer.w) / 2 })}>水平居中</button>
-        <button className="btn small" onClick={() => onPatch({ x: 1024 - layer.w })}>右</button>
+        <button className="btn small" onClick={() => onPatch({ x: (artboard.w - layer.w) / 2 })}>水平居中</button>
+        <button className="btn small" onClick={() => onPatch({ x: artboard.w - layer.w })}>右</button>
         <button className="btn small" onClick={() => onPatch({ y: 0 })}>上</button>
-        <button className="btn small" onClick={() => onPatch({ y: (1024 - layer.h) / 2 })}>垂直居中</button>
-        <button className="btn small" onClick={() => onPatch({ y: 1024 - layer.h })}>下</button>
+        <button className="btn small" onClick={() => onPatch({ y: (artboard.h - layer.h) / 2 })}>垂直居中</button>
+        <button className="btn small" onClick={() => onPatch({ y: artboard.h - layer.h })}>下</button>
         <button className="btn small" onClick={() => onPatch({ flipX: !layer.flipX })}>水平翻转</button>
         <button className="btn small" onClick={() => onPatch({ flipY: !layer.flipY })}>垂直翻转</button>
         <button className="btn small" onClick={() => onPatch({ rotation: (layer.rotation + 90) % 360 })}>旋转 90°</button>
@@ -108,13 +118,25 @@ export function LayerProps({ layer, onPatch, onDuplicate, onDelete }: {
           </label>
         )}
       </>}
+      {(layer.type === 'image' || layer.type === 'svg') && (
+        <p className="hint">{layer.type === 'image' ? '图片图层' : 'SVG 图层'}内容自带颜色，填充/渐变不生效；可用阴影、贴纸描边与不透明度。</p>
+      )}
+      {layer.type !== 'image' && layer.type !== 'svg' && <>
       <div className="seg">
         <button className={layer.fillType === 'solid' ? 'on' : ''} onClick={() => onPatch({ fillType: 'solid' })}>纯色</button>
         <button className={layer.fillType === 'gradient' ? 'on' : ''} onClick={() => onPatch({ fillType: 'gradient' })}>渐变</button>
       </div>
-      <ColorField label="颜色 1" value={layer.c1} onChange={(v) => onPatch({ c1: v }, `c1-${layer.id}`)} />
+      <ColorField label="颜色 1" value={layer.c1} onChange={(v) => onPatch({
+        c1: v,
+        gradientStops: layer.gradientStops?.length
+          ? layer.gradientStops.map((s, i) => (i === 0 ? { ...s, color: v } : s)) : layer.gradientStops,
+      }, `c1-${layer.id}`)} />
       {layer.fillType === 'gradient' && <>
-        <ColorField label="颜色 2" value={layer.c2} onChange={(v) => onPatch({ c2: v }, `c2-${layer.id}`)} />
+        <ColorField label="颜色 2" value={layer.c2} onChange={(v) => onPatch({
+          c2: v,
+          gradientStops: layer.gradientStops?.length
+            ? layer.gradientStops.map((s, i, a) => (i === a.length - 1 ? { ...s, color: v } : s)) : layer.gradientStops,
+        }, `c2-${layer.id}`)} />
         <div className="seg">
           <button className={(layer.gradientType ?? 'linear') === 'linear' ? 'on' : ''}
             onClick={() => onPatch({ gradientType: 'linear' })}>线性渐变</button>
@@ -141,10 +163,13 @@ export function LayerProps({ layer, onPatch, onDuplicate, onDelete }: {
           onPatch({ gradientStops: [...arr, { offset: 0.5, color: layer.c2 }] });
         }}>+ 添加色标</button>
       </>}
+      </>}
       <h3>描边与圆角</h3>
       <ColorField label="描边色" value={layer.strokeColor} onChange={(v) => onPatch({ strokeColor: v }, `sc-${layer.id}`)} />
       <SliderField label="描边宽" value={layer.strokeWidth} min={0} max={90} onChange={(v) => onPatch({ strokeWidth: v }, `sw-${layer.id}`)} />
-      <SliderField label={layer.type === 'ring' ? '环厚度' : '圆角'} value={layer.radius} min={0} max={480} onChange={(v) => onPatch({ radius: v, cornerRadii: undefined }, `radius-${layer.id}`)} />
+      {(layer.type === 'rect' || layer.type === 'ring') && (
+        <SliderField label={layer.type === 'ring' ? '环厚度' : '圆角'} value={layer.radius} min={0} max={480} onChange={(v) => onPatch({ radius: v, cornerRadii: undefined }, `radius-${layer.id}`)} />
+      )}
       {layer.type === 'rect' && <>
         <h4 className="sub-h">四角半径（左上/右上/右下/左下）</h4>
         <div className="num-grid">
@@ -200,7 +225,7 @@ export function LayerProps({ layer, onPatch, onDuplicate, onDelete }: {
               onClick={() => onPatch({ textAlign: id })}>{label}</button>
           ))}
         </div>
-        <p className="hint">多行文字在内容里换行即可（Shift+Enter 或粘贴多行）。文字转轮廓在绘制操作面板。</p>
+        <p className="hint">多行文字直接回车换行。文字转轮廓在绘制操作面板。</p>
       </>}
       {layer.type === 'mascot' && <>
         <h3>吉祥物脸</h3>
@@ -223,8 +248,9 @@ export function LayerProps({ layer, onPatch, onDuplicate, onDelete }: {
 }
 
 /* ---------- 自动生成 + 候选对比 ---------- */
-export function AutoPanel({ onLoad, flash }: {
+export function AutoPanel({ onLoad, onMarkSelected, flash }: {
   onLoad: (p: Project, optionId?: string) => void;
+  onMarkSelected?: (optionId: string) => void;
   flash: (s: string) => void;
 }) {
   const [name, setName] = useState('Lumo');
@@ -234,6 +260,7 @@ export function AutoPanel({ onLoad, flash }: {
   const [primary, setPrimary] = useState('#2563EB');
   const [mode, setMode] = useState<Project['mode']>('logo');
   const [seed, setSeed] = useState(1);
+  const [replaceCount, setReplaceCount] = useState(0);
   const [concepts, setConcepts] = useState<Concept[]>(() => {
     const q = new URLSearchParams(window.location.search);
     if (q.has('ip')) return generateIpConcepts({ speciesId: 'cat', bgHex: IP_BACKGROUNDS[0].hex, seed: 1 });
@@ -370,7 +397,7 @@ export function AutoPanel({ onLoad, flash }: {
       ))}</div>
       <div className="row-2">
         <ColorField label="主色" value={primary} onChange={setPrimary} />
-        <button className="btn" onClick={() => setPrimary(palettes[Math.floor(Math.random() * palettes.length)].c2)}>随机配色</button>
+        <button className="btn" onClick={() => { const s2 = seed + 1; setSeed(s2); setPrimary(palettes[s2 % palettes.length].c2); }}>随机配色</button>
       </div>
       <div className="seg">
         {([['icon', 'App 图标'], ['logo', '标志'], ['horizontal', '横版'], ['vertical', '竖版']] as const).map(([id, label]) => (
@@ -381,6 +408,8 @@ export function AutoPanel({ onLoad, flash }: {
         <button className="btn primary" onClick={() => generate()}>生成 12 个候选</button>
         <button className="btn" onClick={() => { const s = seed + 1; setSeed(s); generate(s); }}>换一批</button>
       </div>
+      <label className="stack-field"><span>随机种子（同种子同输入可复现）</span>
+        <input type="number" value={seed} onChange={(e) => setSeed(Math.max(0, Math.floor(Number(e.target.value) || 0)))} /></label>
       </>}
       {all.length > 0 && <>
         <div className="row-2">
@@ -421,14 +450,15 @@ export function AutoPanel({ onLoad, flash }: {
               <p className="rationale">{c.rationale}</p>
               <div className="concept-actions">
                 <button className="mini" title="载入手工设计继续编辑（二次设计）" onClick={() => { onLoad(c.project, c.id); setSelected(c.id); }}>载入手工编辑</button>
-                <button className="mini" title="标记选中（写入工程）" onClick={() => { setSelected(c.id); onLoad(c.project, c.id); }}>选中</button>
+                <button className="mini" title="只标记选中（写入工程 selectedOption，不覆盖当前画布）"
+                  onClick={() => { setSelected(c.id); onMarkSelected?.(c.id); flash(`已标记选中 ${c.id}（未载入画布）`); }}>选中</button>
                 <button className="mini" title="收藏/钉住，换一批保留"
                   onClick={() => setPinned((p) => p.some((x) => x.id === c.id && x.label === c.label)
                     ? p.filter((x) => !(x.id === c.id && x.label === c.label)) : [...p, c])}>
                   {pinned.some((x) => x.id === c.id && x.label === c.label) ? '已收藏' : '收藏'}
                 </button>
                 {!conceptsAreIp && <button className="mini" title="只换这一个"
-                  onClick={() => setConcepts((list) => list.map((x) => (x.id === c.id ? replaceConcept(input(), idx, Date.now() % 997) : x)))}>
+                  onClick={() => { setReplaceCount((n) => n + 1); setConcepts((list) => list.map((x) => (x.id === c.id ? replaceConcept(input(), idx, seed * 31 + idx * 7 + replaceCount) : x))); }}>
                   换一个
                 </button>}
                 {!conceptsAreIp && <button className="mini" title="把此候选配色组合到已选候选"
@@ -450,11 +480,13 @@ export function AutoPanel({ onLoad, flash }: {
       <p className="hint">{genMode === 'ip'
         ? 'IP 提示词只描述方形角色图片本身（不提标志类词汇）；建议用顶级图像模型，一次生成、全部交付、不反复筛选，结果因模型而异。'
         : '离线生成结构化英文提示词；结果不在应用内生成，除非使用下方自备 Key 的 AI。'}</p>
-      <div className="seg">
-        {([['ios', 'iOS'], ['macos', 'macOS'], ['android', 'Android'], ['web', 'Web']] as const).map(([id, label]) => (
-          <button key={id} className={promptPlatform === id ? 'on' : ''} onClick={() => setPromptPlatform(id)}>{label}</button>
-        ))}
-      </div>
+      {genMode !== 'ip' && (
+        <div className="seg">
+          {([['ios', 'iOS'], ['macos', 'macOS'], ['android', 'Android'], ['web', 'Web']] as const).map(([id, label]) => (
+            <button key={id} className={promptPlatform === id ? 'on' : ''} onClick={() => setPromptPlatform(id)}>{label}</button>
+          ))}
+        </div>
+      )}
       <button className="btn wide" onClick={() => setPrompt(genMode === 'ip'
         ? buildIpPrompt(ipInput(), ipDirs.find((d) => ipPicked.includes(d.id)))
         : buildImagePrompt({
@@ -539,7 +571,7 @@ function loadJson<T>(key: string, fallback: T): T {
 export function InspirationPanel({ onApplyPalette, onApplyStyle, onGenerate, flash }: {
   onApplyPalette: (c1: string, c2: string) => void;
   onApplyStyle: (effectId: string, paletteIndex?: number) => void;
-  onGenerate?: (title: string) => void;
+  onGenerate?: (title: string, recipeId?: string) => void;
   flash: (s: string) => void;
 }) {
   const [query, setQuery] = useState('');
@@ -628,7 +660,7 @@ export function InspirationPanel({ onApplyPalette, onApplyStyle, onGenerate, fla
                   <a className="mini link" href={s.url} target="_blank" rel="noreferrer">打开原作</a>
                   <button className="mini" onClick={() => onApplyPalette(s.palette[0], s.palette[1] ?? s.palette[0])}>应用配色</button>
                   {s.effectId && <button className="mini" onClick={() => onApplyStyle(s.effectId!, s.paletteIndex)}>应用风格</button>}
-                  {onGenerate && <button className="mini" title="去 AI 生成模块，按此案例选配方" onClick={() => onGenerate(s.title)}>以此生成</button>}
+                  {onGenerate && <button className="mini" title="去 AI 生成模块，按此案例预选配方" onClick={() => onGenerate(s.title, recipeForSeed(s.effectId, s.title, s.tags))}>以此生成</button>}
                   <button className="mini" onClick={() => toggleFav(s.id)}>{favs.includes(s.id) ? '已收藏' : '收藏'}</button>
                 </div>
               </div>
@@ -716,12 +748,13 @@ export function SpecPanel({ onApplyPreset, flash }: {
   const [detailId, setDetailId] = useState<string | null>(null);
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [favs, setFavs] = useState<string[]>(() => loadJson('icon-studio-spec-fav', []));
+  const [favOnly, setFavOnly] = useState(false);
   useEffect(() => { localStorage.setItem('icon-studio-spec-fav', JSON.stringify(favs)); }, [favs]);
 
   const list = designSystems.filter((s) =>
+    (!favOnly || favs.includes(s.id)) &&
     (cat === '全部' || s.category === cat) &&
     (!query.trim() || `${s.name} ${s.owner} ${s.summary} ${s.tags.join(' ')}`.toLowerCase().includes(query.trim().toLowerCase())));
-  const detail = designSystems.find((s) => s.id === detailId);
   const compare = compareIds.map((id) => designSystems.find((s) => s.id === id)).filter(Boolean) as DesignSystemSeed[];
 
   const tokenTable = (s: DesignSystemSeed) => (
@@ -739,7 +772,9 @@ export function SpecPanel({ onApplyPreset, flash }: {
       <input className="search" placeholder="搜索系统 / 出品方 / 标签…" value={query} onChange={(e) => setQuery(e.target.value)} />
       <div className="chips">{specCategories.map((c) => (
         <button key={c} className={cat === c ? 'chip on' : 'chip'} onClick={() => setCat(c)}>{c}</button>
-      ))}</div>
+      ))}
+        <button className={favOnly ? 'chip on' : 'chip'} onClick={() => setFavOnly((v) => !v)}>只看收藏（{favs.length}）</button>
+      </div>
       <div className="insp-list">
         {list.map((s) => (
           <article key={s.id} className={`insp-card${detailId === s.id ? ' selected' : ''}`}>
@@ -765,7 +800,6 @@ export function SpecPanel({ onApplyPreset, flash }: {
         ))}
         {list.length === 0 && <p className="hint">没有匹配的规范。</p>}
       </div>
-      {detail && !list.some((s) => s.id === detail.id) && tokenTable(detail)}
       {compare.length === 2 && (
         <>
           <h3>规范对比</h3>
@@ -848,7 +882,7 @@ export function ShowcasePanel({ project, flash, onSheetPreview, onSheetSvg, onSh
           <button key={id} className={dynMode === id ? 'on' : ''} onClick={() => setDynMode(id)}>{label}</button>
         ))}
       </div>
-      <p className="hint">动态背景为 Canvas 实时渲染，鼠标移动有反应；系统开启「减少动态」时自动静止。</p>
+      <p className="hint">动态背景为 Canvas 实时渲染，鼠标移动有反应；系统开启「减少动态」时自动静止。导出展示图为静态渐变背景（动态效果请用交互式展示 HTML）。</p>
       <div className="showcase-grid">
         {showcaseBgs.map((bg) => (
           <button key={bg.id} className={`showcase-card${previewId === bg.id ? ' selected' : ''}`}
@@ -895,6 +929,8 @@ function DynamicBg({ mode }: { mode: 'led' | 'fluid' | 'ripple' }) {
       mx = (e.clientX - r.left) / r.width; my = (e.clientY - r.top) / r.height;
     };
     parent.addEventListener('pointermove', onMove);
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null;
+    ro?.observe(parent);
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const frame = (t: number) => {
       const { width: w, height: h } = canvas;
@@ -930,18 +966,19 @@ function DynamicBg({ mode }: { mode: 'led' | 'fluid' | 'ripple' }) {
       if (!reduced && !document.hidden) raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
-    return () => { cancelAnimationFrame(raf); parent.removeEventListener('pointermove', onMove); };
+    return () => { cancelAnimationFrame(raf); parent.removeEventListener('pointermove', onMove); ro?.disconnect(); };
   }, [mode]);
   return <canvas ref={ref} className="dynamic-bg" aria-hidden />;
 }
 
 /* ---------- AI 生成配方/技能预设 ---------- */
-export function RecipePanel({ flash, onUseLocal, hint }: {
+export function RecipePanel({ flash, onUseLocal, hint, initialOpenId }: {
   flash: (s: string) => void;
   onUseLocal: () => void;
   hint?: string;
+  initialOpenId?: string;
 }) {
-  const [openId, setOpenId] = useState<string | null>(RECIPES[4].id);
+  const [openId, setOpenId] = useState<string | null>(initialOpenId ?? RECIPES[4].id);
   return (
     <section>
       <h3>生成配方 / 技能预设</h3>

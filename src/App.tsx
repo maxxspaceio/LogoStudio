@@ -17,7 +17,7 @@ import {
   swatchesToJson, wireframeProject, wordmarkLockup,
 } from './essentials.ts';
 import { textToOutline } from './textOutline.ts';
-import interBoldUrl from '@fontsource/inter/files/inter-latin-700-normal.woff?url';
+import interBoldUrl from '@fontsource/inter/files/inter-latin-700-normal.woff?inline';
 import { glyphs } from './glyphs.ts';
 import {
   BOOLEAN_LABELS, OutlineError, alignLayers, booleanLayers, distributeLayers, mirrorGeometry,
@@ -118,6 +118,7 @@ export default function App() {
     return t ? moduleOfTab(t as LeftTab) : 'manual';
   });
   const [recipeHint, setRecipeHint] = useState('');
+  const [recipeOpenId, setRecipeOpenId] = useState<string | undefined>(undefined);
   /** 切模块只换左面板；工程/画布/候选/选中状态全部保留。 */
   const switchModule = (m: ModuleId) => {
     setModuleId(m);
@@ -316,7 +317,7 @@ export default function App() {
 
   const finishPen = (closed: boolean) => {
     const draft = penDraft;
-    if (draft.length < 2) { setPenDraft([]); return; }
+    if (draft.length < 2) { setPenDraft([]); flash('钢笔至少落 2 个锚点才能完成路径，已取消'); return; }
     const xs = draft.map((a) => a.x), ys = draft.map((a) => a.y);
     const pad = 24;
     const x = Math.min(...xs) - pad, y = Math.min(...ys) - pad;
@@ -353,8 +354,8 @@ export default function App() {
 
   const onLayerPointerDown = (e: React.PointerEvent, layer: Layer, mode: 'move' | 'resize' | 'rotate') => {
     if (tool === 'pen') return;
-    if (layer.locked) return;
     e.stopPropagation();
+    if (layer.locked) { flash('图层已锁定（图层列表点「锁」解锁）'); return; }
     if (e.shiftKey && mode === 'move') {
       setSelectedIds((ids) => (ids.includes(layer.id) ? ids.filter((i) => i !== layer.id) : [...ids, layer.id]));
       return;
@@ -595,14 +596,15 @@ export default function App() {
     const rad = (-layer.rotation * Math.PI) / 180;
     const rx = dx * Math.cos(rad) - dy * Math.sin(rad);
     const ry = dx * Math.sin(rad) + dy * Math.cos(rad);
-    dx = layer.flipX ? -rx : rx; dy = ry;
+    dx = layer.flipX ? -rx : rx; dy = layer.flipY ? -ry : ry;
     return [((dx + layer.w / 2) / layer.w) * 100, ((dy + layer.h / 2) / layer.h) * 100];
   };
   const localNormToBoard = (layer: Layer, nx: number, ny: number): Pt => {
     const cx = layer.x + layer.w / 2, cy = layer.y + layer.h / 2;
     let dx = (nx / 100) * layer.w - layer.w / 2;
-    const dy = (ny / 100) * layer.h - layer.h / 2;
+    let dy = (ny / 100) * layer.h - layer.h / 2;
     if (layer.flipX) dx = -dx;
+    if (layer.flipY) dy = -dy;
     const rad = (layer.rotation * Math.PI) / 180;
     return [cx + dx * Math.cos(rad) - dy * Math.sin(rad), cy + dx * Math.sin(rad) + dy * Math.cos(rad)];
   };
@@ -837,6 +839,37 @@ export default function App() {
     mutate((p) => { p.guides = [...(p.guides ?? []), ...list]; });
     if (list[0]) setSelectedGuideId(list[0].id);
     flash(label);
+  };
+  /** 从标尺拖出构造线：按下创建、拖动跟随、松开定格（一次撤销步）。 */
+  const startRulerDrag = (e: React.PointerEvent, axis: 'x' | 'y') => {
+    e.preventDefault(); e.stopPropagation();
+    const snapshot = cloneProject(projectRef.current);
+    const pt0 = boardPoint(e.clientX, e.clientY);
+    const guide = axis === 'x'
+      ? makeGuide('line', { name: '标尺横线', ...lineFromPoints(0, Math.max(0, pt0[1]), 0) })
+      : makeGuide('line', { name: '标尺竖线', ...lineFromPoints(Math.max(0, pt0[0]), 0, 90) });
+    const withGuide = cloneProject(projectRef.current);
+    withGuide.guides = [...(withGuide.guides ?? []), guide];
+    apply(withGuide, { history: false });
+    setSelectedGuideId(guide.id);
+    const onMove = (ev: PointerEvent) => {
+      const pt = boardPoint(ev.clientX, ev.clientY);
+      const next = cloneProject(projectRef.current);
+      next.guides = (next.guides ?? []).map((g) => g.id === guide.id
+        ? { ...g, ...(axis === 'x' ? lineFromPoints(0, Math.max(0, pt[1]), 0) : lineFromPoints(Math.max(0, pt[0]), 0, 90)) }
+        : g);
+      apply(next, { history: false });
+    };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      pastRef.current.push(snapshot);
+      futureRef.current = [];
+      setHist({ past: pastRef.current.length, future: futureRef.current.length });
+      flash(axis === 'x' ? '已从标尺拖出横构造线（可拖动）' : '已从标尺拖出竖构造线（可拖动）');
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
   };
   const patchGuide = (id: string, patch: Partial<Guide>) =>
     mutate((p) => { p.guides = (p.guides ?? []).map((g) => (g.id === id ? { ...g, ...patch } : g)); }, `guide-${id}`);
@@ -1085,8 +1118,14 @@ export default function App() {
       const tag = (e.target as HTMLElement)?.tagName;
       const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
       const mod = e.metaKey || e.ctrlKey;
+      if (e.key === 'Escape' && !typing) {
+        if (helpOpen || guidelinesPreview || sheetPreview || exportOpen) {
+          setHelpOpen(false); setGuidelinesPreview(false); setSheetPreview(false); setExportOpen(false);
+          return;
+        }
+      }
+      if (typing) return; // 输入框内保留原生文本撤销/编辑快捷键
       if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
-      if (typing) return;
       if (tool === 'pen') {
         if (e.key === 'Escape') { setPenDraft([]); setTool('select'); return; }
         if (e.key === 'Enter') { e.preventDefault(); finishPen(penDraft.length >= 3); return; }
@@ -1154,7 +1193,7 @@ export default function App() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedIds, selectedAnchor, tool, penDraft]);
+  }, [selectedIds, selectedAnchor, tool, penDraft, helpOpen, guidelinesPreview, sheetPreview, exportOpen]);
 
   /* 演示场景（?demo=...，截图与验收用） */
   const demoDoneRef = useRef(false);
@@ -1303,9 +1342,11 @@ export default function App() {
   const fileBase = () => (project.name.trim() || 'icon').replace(/[\\/:*?"<>|]/g, '-');
   const warnChecks = () => {
     const failed = checks.filter((c) => c.status === 'warn' && c.id !== 'principles');
-    if (failed.length) flash(`注意：验收有 ${failed.length} 项警告（${failed.map((c) => c.name).join('、')}），已按你的选择继续导出`);
-    return failed.length === 0;
+    if (!failed.length) return true;
+    return window.confirm(`验收有 ${failed.length} 项警告（${failed.map((c) => c.name).join('、')}）。\n仍要继续导出吗？`);
   };
+  const appearanceNote = () => appearance !== 'default'
+    ? `（注意：当前 ${appearance} 外观只影响 SVG/PNG，此包为 Default 外观）` : '';
   const pngOf = async (p: Project, size: number) => svgToPng(serializeProject(p, size), size);
   const exportSvg = () => { download(`${fileBase()}.svg`, new Blob([svg], { type: 'image/svg+xml' })); flash('SVG 已导出'); };
   const exportPng = async (size: number) => {
@@ -1340,7 +1381,7 @@ export default function App() {
   });
 
   const exportWebPack = async () => {
-    warnChecks();
+    if (!warnChecks()) return;
     const p = iosFullBleed(project);
     const files = [
       { name: 'favicon.ico', data: await icoBytes(p, [48, 32, 16]) },
@@ -1352,10 +1393,10 @@ export default function App() {
       { name: 'choices.md', data: enc(choicesMd(project, checks)) },
     ];
     zipDownload(`${fileBase()}-web-favicon.zip`, files);
-    flash('Web favicon 包已导出');
+    flash(`Web favicon 包已导出${appearanceNote()}`);
   };
   const exportIosPack = async () => {
-    warnChecks();
+    if (!warnChecks()) return;
     const p = iosFullBleed(project);
     const seen = new Set<number>();
     const files: { name: string; data: Uint8Array }[] = [];
@@ -1367,10 +1408,10 @@ export default function App() {
     files.push({ name: 'AppIcon.appiconset/Contents.json', data: enc(iosContentsJson()) });
     files.push({ name: 'choices.md', data: enc(choicesMd(project, checks)) });
     zipDownload(`${fileBase()}-ios-appicon.zip`, files);
-    flash('iOS AppIcon 包已导出（满幅不透明母版）');
+    flash(`iOS AppIcon 包已导出（满幅不透明母版）${appearanceNote()}`);
   };
   const exportAndroidPack = async () => {
-    warnChecks();
+    if (!warnChecks()) return;
     const files = [
       await pngEntry('adaptive-foreground-432.png', androidForeground(project), 432),
       await pngEntry('adaptive-background-432.png', androidBackground(project), 432),
@@ -1379,17 +1420,17 @@ export default function App() {
       { name: 'choices.md', data: enc(choicesMd(project, checks)) },
     ];
     zipDownload(`${fileBase()}-android-adaptive.zip`, files);
-    flash('Android Adaptive 包已导出');
+    flash(`Android Adaptive 包已导出${appearanceNote()}`);
   };
   const exportMacosPack = async () => {
-    warnChecks();
+    if (!warnChecks()) return;
     const p = macosInset(project);
     const files: { name: string; data: Uint8Array }[] = [];
     for (const e of MACOS_ICONSET) files.push(await pngEntry(`AppIcon.iconset/${e.filename}`, p, e.px));
     files.push({ name: 'README.txt', data: enc('在 macOS 上运行：iconutil -c icns AppIcon.iconset 生成 AppIcon.icns。图标为内收 Squircle + 透明边距。') });
     files.push({ name: 'choices.md', data: enc(choicesMd(project, checks)) });
     zipDownload(`${fileBase()}-macos-iconset.zip`, files);
-    flash('macOS iconset 包已导出（内收 Squircle）');
+    flash(`macOS iconset 包已导出（内收 Squircle）${appearanceNote()}`);
   };
   const exportTauriSet = async () => {
     const p = iosFullBleed(project);
@@ -1488,7 +1529,7 @@ export default function App() {
           <span className="brand-mark" aria-hidden>
             <svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 2 C13.4 8.6 15.4 10.6 22 12 C15.4 13.4 13.4 15.4 12 22 C10.6 15.4 8.6 13.4 2 12 C8.6 10.6 10.6 8.6 12 2 Z" fill="#D92D20" /></svg>
           </span>
-          <div><strong>解构坊 LogoStudio</strong><small>v0.3.2</small></div>
+          <div><strong>解构坊 LogoStudio</strong><small>v0.3.3</small></div>
         </div>
         <input className="project-name" value={project.name} aria-label="工程名"
           onChange={(e) => mutate((p) => { p.name = e.target.value; }, 'rename-project')} />
@@ -1515,10 +1556,15 @@ export default function App() {
           <button className="btn icon" title="放大" onClick={() => setZoom((z) => Math.min(2.2, z + 0.1))}>+</button>
           <button className="btn" onClick={fitZoom}>适配</button>
           <button className="btn zoom-extra" title="100% 显示" onClick={() => setZoom(1)}>100%</button>
-          <button className="btn zoom-extra" title="缩放到选中图层" disabled={!selected} onClick={() => {
+          <button className="btn zoom-extra" title="缩放到选中图层并居中" disabled={!selected} onClick={() => {
             if (!selected) return;
-            setZoom(Math.max(0.3, Math.min(2.2, (BASE * 0.8) / Math.max(selected.w, selected.h))));
-            setPan({ x: 0, y: 0 });
+            const z = Math.max(0.3, Math.min(2.2, (BASE * 0.8) / Math.max(selected.w, selected.h)));
+            const sc = (BASE * z * (dims.w > dims.h ? 1.35 : 1)) / Math.max(dims.w, dims.h);
+            setZoom(z);
+            setPan({
+              x: (dims.w / 2 - (selected.x + selected.w / 2)) * sc,
+              y: (dims.h / 2 - (selected.y + selected.h / 2)) * sc,
+            });
           }}>选区</button>
         </div>
         <div className="tool-group">
@@ -1623,8 +1669,8 @@ export default function App() {
             ))}
           </nav>
           <div className="panel-body">
-            {leftTab === 'recipes' && <RecipePanel flash={flash} hint={recipeHint} onUseLocal={() => setLeftTab('auto')} />}
-            {leftTab === 'auto' && <AutoPanel onLoad={loadProject} flash={flash} />}
+            {leftTab === 'recipes' && <RecipePanel key={recipeOpenId ?? 'default'} flash={flash} hint={recipeHint} initialOpenId={recipeOpenId} onUseLocal={() => setLeftTab('auto')} />}
+            {leftTab === 'auto' && <AutoPanel onLoad={loadProject} flash={flash} onMarkSelected={(id) => mutate((p) => { p.selectedOption = id; })} />}
             {leftTab === 'templates' && (
               <>
                 <div className="chips">{templateCategories.map((c) => (
@@ -1928,7 +1974,7 @@ export default function App() {
                   if (paletteIndex !== undefined) applyPalette(paletteIndex, 'all');
                   goManual();
                 }}
-                onGenerate={(title) => { setRecipeHint(title); setModuleId('ai'); setLeftTab('recipes'); }}
+                onGenerate={(title, recipeId) => { setRecipeHint(title); setRecipeOpenId(recipeId); setModuleId('ai'); setLeftTab('recipes'); }}
                 flash={flash} />
             )}
             {leftTab === 'specs' && <SpecPanel onApplyPreset={(seed) => { applySpecPreset(seed); goManual(); }} flash={flash} />}
@@ -2024,20 +2070,14 @@ export default function App() {
               {showRulers && <>
                 <div className="ruler ruler-x" title="从标尺向下拖出横构造线"
                   style={{ backgroundSize: `${64 * scale}px 100%` }}
-                  onPointerDown={(e) => {
-                    const pt = boardPoint(e.clientX, e.clientY);
-                    addGuides([makeGuide('line', { name: '标尺横线', ...lineFromPoints(0, Math.max(0, pt[1]), 0) })], '已从标尺拖出横构造线（可拖动）');
-                  }}>
+                  onPointerDown={(e) => startRulerDrag(e, 'x')}>
                   {Array.from({ length: Math.floor(dims.w / 128) + 1 }, (_, i) => (
                     <span key={i} style={{ left: i * 128 * scale }}>{i * 128}</span>
                   ))}
                 </div>
                 <div className="ruler ruler-y" title="从标尺向右拖出竖构造线"
                   style={{ backgroundSize: `100% ${64 * scale}px` }}
-                  onPointerDown={(e) => {
-                    const pt = boardPoint(e.clientX, e.clientY);
-                    addGuides([makeGuide('line', { name: '标尺竖线', ...lineFromPoints(Math.max(0, pt[0]), 0, 90) })], '已从标尺拖出竖构造线（可拖动）');
-                  }}>
+                  onPointerDown={(e) => startRulerDrag(e, 'y')}>
                   {Array.from({ length: Math.floor(dims.h / 128) + 1 }, (_, i) => (
                     <span key={i} style={{ top: i * 128 * scale }}>{i * 128}</span>
                   ))}
@@ -2249,7 +2289,7 @@ export default function App() {
                 </div>
               </section>
             ) : selected ? (
-              <LayerProps layer={selected}
+              <LayerProps layer={selected} artboard={dims}
                 onPatch={(patch, coalesce) => patchLayer(selected.id, patch, coalesce)}
                 onDuplicate={() => duplicateLayer(selected.id)}
                 onDelete={() => deleteLayer(selected.id)} />
@@ -2298,6 +2338,7 @@ export default function App() {
                         onChange={(e) => editSwatch(sw.id, e.target.value.toUpperCase())} />
                       <button className="mini danger" onClick={() => mutate((p) => {
                         p.swatches = (p.swatches ?? []).filter((x) => x.id !== sw.id);
+                        for (const l of p.layers) if (l.swatchId === sw.id) l.swatchId = undefined;
                       })}>删</button>
                     </div>
                   ))}
