@@ -330,4 +330,26 @@ templates.push(
   ipTemplate('ghost', '幽灵', '#C3BDD6', 'C'),
 );
 
+/** 极简角色 / 构造展示模板（原创构图，方法参考深色构造展示案例，不复制具体图标）。 */
+templates.push(
+  T('eyes-only-character', '双眼极简角色', '极简角色', bg('#1E3A8A', '#0B1530'), [
+    L('element', '双眼', 262, 372, 500, 280, { elementId: 'eyes-only', c1: '#FFFFFF', fillType: 'solid' }),
+  ]),
+  T('vehicle-face', '交通工具脸', '极简角色', bg('#FEF9C3', '#FDE68A'), [
+    L('element', '电车脸', 212, 172, 600, 680, { elementId: 'vehicle-face', c1: '#FACC15', c2: '#16A34A', fillType: 'solid', strokeColor: '#14532D', ...soft }),
+  ]),
+  T('orbit-atom', '轨道原子', '构造展示', bg('#111827', '#030712'), [
+    L('element', '原子轨道', 162, 162, 700, 700, { elementId: 'orbit-atom', c1: '#22C55E', c2: '#A3E635', fillType: 'solid' }),
+  ]),
+  T('wireframe-poly', '线框多面体', '构造展示', bg('#18181B', '#000000'), [
+    L('element', '多面体线框', 192, 192, 640, 640, { elementId: 'wireframe-poly', c1: '#FFFFFF', c2: '#FACC15', fillType: 'solid' }),
+  ]),
+  T('petal-butterfly', '花瓣蝴蝶', '极简角色', bg('#FFFBEB', '#FEF3C7'), [
+    L('element', '花瓣蝴蝶', 162, 212, 700, 600, { elementId: 'petal-butterfly', c1: '#F59E0B', c2: '#2563EB', fillType: 'solid', strokeColor: '#7C2D12' }),
+  ]),
+  T('split-face', '半脸拼贴', '极简角色', bg('#F5F0E8', '#E7DFD2'), [
+    L('element', '半脸', 192, 192, 640, 640, { elementId: 'split-face', c1: '#F2C9A4', c2: '#64748B', fillType: 'solid', strokeColor: '#1F2937' }),
+  ]),
+);
+
 export const templateCategories = ['全部', ...Array.from(new Set(templates.map((t) => t.category)))];

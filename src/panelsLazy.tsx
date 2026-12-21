@@ -277,7 +277,7 @@ export function AutoPanel({ onLoad, onMarkSelected, flash }: {
         }))}>生成提示词</button>
       {prompt && <>
         <textarea className="prompt-box" value={prompt} readOnly rows={10} />
-        <button className="btn wide" onClick={() => { void navigator.clipboard?.writeText(prompt); flash('提示词已复制'); }}>复制提示词</button>
+        <button className="btn wide" onClick={() => { navigator.clipboard?.writeText(prompt).then(() => flash('提示词已复制'), () => flash('复制失败，请手动选中文本复制')); }}>复制提示词</button>
       </>}
       <details className="ai-details">
         <summary>高级：AI 生成（需自备 API Key，未实测）</summary>
@@ -503,6 +503,7 @@ export function InspirationPanel({ onApplyPalette, onApplyStyle, onGenerate, fla
           const f = e.target.files?.[0]; e.target.value = '';
           if (!f) return;
           try {
+            if (!confirm('导入将覆盖现有收藏、自定义案例与备注，确定继续吗？')) { e.target.value = ''; return; }
             const data = JSON.parse(await f.text()) as { favs?: string[]; userItems?: UserInspiration[]; notes?: Record<string, string> };
             if (Array.isArray(data.favs)) setFavs(data.favs);
             if (Array.isArray(data.userItems)) setUserItems(data.userItems);
@@ -615,6 +616,7 @@ export function ShowcasePanel({ project, flash, onSheetPreview, onSheetSvg, onSh
   const [industry, setIndustry] = useState('科技');
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [dynMode, setDynMode] = useState<'off' | 'led' | 'fluid' | 'ripple'>('led');
+  const [signature, setSignature] = useState('');
   const svg = useMemo(() => serializeProject(project), [project]);
   const recommended = recommendShowcase(industry);
   const preview = showcaseBgs.find((b) => b.id === previewId);
@@ -627,6 +629,14 @@ export function ShowcasePanel({ project, flash, onSheetPreview, onSheetSvg, onSh
     const grad = ctx.createLinearGradient(0, 0, w, h);
     grad.addColorStop(0, bg.stops[0]); grad.addColorStop(0.55, bg.stops[1]); grad.addColorStop(1, bg.stops[2]);
     ctx.fillStyle = grad; ctx.fillRect(0, 0, w, h);
+    if (bg.id === 'dark-construction') {
+      ctx.strokeStyle = 'rgba(255,255,255,0.10)'; ctx.lineWidth = 1;
+      for (let x = 0; x <= w; x += w / 16) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+      for (let y = 0; y <= h; y += h / 12) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+      ctx.beginPath(); ctx.ellipse(w / 2, h * 0.42, w * 0.42, h * 0.2, -0.35, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(w / 2, h * 0.42, Math.min(w, h) * 0.34, 0, Math.PI * 2); ctx.stroke();
+    }
     const logoBlob = await svgToPng(svg, 1024);
     const img = await createImageBitmap(logoBlob);
     const size = Math.min(w, h) * 0.52;
@@ -637,6 +647,12 @@ export function ShowcasePanel({ project, flash, onSheetPreview, onSheetSvg, onSh
     ctx.font = `700 ${Math.round(h * 0.055)}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.fillText(project.name, w / 2, h * 0.86);
+    if (signature.trim()) {
+      ctx.font = `italic 500 ${Math.round(h * 0.032)}px Georgia, serif`;
+      ctx.globalAlpha = 0.75;
+      ctx.fillText(signature.trim(), w / 2, h * 0.93);
+      ctx.globalAlpha = 1;
+    }
     return new Promise((resolve, reject) => canvas.toBlob((b) => b ? resolve(b) : reject(new Error('导出失败')), 'image/png'));
   };
 
@@ -647,7 +663,7 @@ export function ShowcasePanel({ project, flash, onSheetPreview, onSheetSvg, onSh
   const exportSheet = async () => {
     const cellW = 800, cellH = 600;
     const canvas = document.createElement('canvas');
-    canvas.width = cellW * 4; canvas.height = cellH * 3;
+    canvas.width = cellW * 4; canvas.height = cellH * Math.ceil(showcaseBgs.length / 4);
     const ctx = canvas.getContext('2d')!;
     for (let i = 0; i < showcaseBgs.length; i++) {
       const blob = await renderShowcase(showcaseBgs[i].id, cellW, cellH);
@@ -655,7 +671,7 @@ export function ShowcasePanel({ project, flash, onSheetPreview, onSheetSvg, onSh
       ctx.drawImage(img, (i % 4) * cellW, Math.floor(i / 4) * cellH);
     }
     canvas.toBlob((b) => { if (b) download(`${project.name}-showcase-contact-sheet.png`, b); }, 'image/png');
-    flash('12 背景展示总览已导出');
+    flash(`${showcaseBgs.length} 背景展示总览已导出`);
   };
 
   return (
@@ -664,12 +680,15 @@ export function ShowcasePanel({ project, flash, onSheetPreview, onSheetSvg, onSh
       <label className="stack-field"><span>产品类型（推荐背景）</span>
         <input value={industry} onChange={(e) => setIndustry(e.target.value)} /></label>
       <p className="hint">推荐：{recommended.map((id) => showcaseBgs.find((b) => b.id === id)?.name).join(' / ')}</p>
+      <label className="stack-field"><span>签名（展示图底部，可空）</span>
+        <input value={signature} placeholder="如 designed by …" onChange={(e) => setSignature(e.target.value)} /></label>
       {preview && (
         <div className="showcase-preview" style={{ background: preview.css, color: preview.textColor }}>
           {dynMode !== 'off' && <DynamicBg mode={dynMode} />}
           <span className="showcase-logo" dangerouslySetInnerHTML={{ __html: svg }} />
           <b>{project.name}</b>
           <small>{preview.name}</small>
+          {signature.trim() && <small className="showcase-signature">{signature.trim()}</small>}
         </div>
       )}
       <div className="seg">
@@ -691,7 +710,7 @@ export function ShowcasePanel({ project, flash, onSheetPreview, onSheetSvg, onSh
       </div>
       <div className="row-2">
         <button className="btn" disabled={!preview} onClick={() => preview && void exportOne(preview.id)}>导出此展示图</button>
-        <button className="btn" onClick={() => void exportSheet()}>导出 12 背景总览</button>
+        <button className="btn" onClick={() => void exportSheet()}>导出全部背景总览</button>
       </div>
       <button className="btn wide" onClick={() => {
         download(`${project.name}-showcase.html`, new Blob([buildShowcaseHtml(svg, project.name)], { type: 'text/html' }));
@@ -792,7 +811,7 @@ export function RecipePanel({ flash, onUseLocal, hint, initialOpenId }: {
               <p className="recipe-external">{r.external}</p>
               <textarea className="prompt-box" readOnly rows={4} value={r.prompt} />
               <div className="concept-actions">
-                <button className="mini" onClick={() => { void navigator.clipboard?.writeText(r.prompt); flash('提示词模板已复制（替换 {品牌}/{主体}/{主色}）'); }}>复制提示词模板</button>
+                <button className="mini" onClick={() => { navigator.clipboard?.writeText(r.prompt).then(() => flash('提示词模板已复制（替换 {品牌}/{主体}/{主色}）'), () => flash('复制失败，请手动选中文本复制')); }}>复制提示词模板</button>
                 <button className="mini" onClick={onUseLocal}>去本地自动生成</button>
               </div>
             </div>

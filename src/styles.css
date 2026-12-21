@@ -616,3 +616,10 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   .preview-item:nth-child(3), .preview-item:nth-child(4) { display: none; }
   .preview-chip { width: 40px; height: 40px; }
 }
+/* v0.4.1 子审计补修：对比度/菜单滚动/未保存点 */
+:root { --muted: #5f5f66; --select: #0066cc; }
+.rail-btn span { color: #666; }
+.recipe-head span { color: #666; }
+.preview-item figcaption, .appearance-thumb { color: #e8e8ea; }
+.export-menu { max-height: min(78vh, 720px); overflow-y: auto; }
+.dirty-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }

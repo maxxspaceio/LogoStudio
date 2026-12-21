@@ -1,5 +1,5 @@
 /**
- * 展示 Showcase 背景：12 种专业背景（CSS 渐变实现）+ 产品类型推荐映射。
+ * 展示 Showcase 背景：13 种专业背景（CSS 渐变实现）+ 产品类型推荐映射。
  * 借鉴 guizang logo-generator-skill 的展示思路，背景为我们自己的 CSS 实现。
  */
 export interface ShowcaseBg {
@@ -19,6 +19,7 @@ export const showcaseBgs: ShowcaseBg[] = [
   { id: 'spotlight', name: '聚光灯', tone: 'dark', css: 'radial-gradient(55% 45% at 50% 42%, #57534e 0%, #1c1917 65%, #0c0a09 100%)', stops: ['#57534e', '#1c1917', '#0c0a09'], textColor: '#FAFAF9' },
   { id: 'physical-fluid', name: '物理流体', tone: 'dark', css: 'linear-gradient(135deg, #134e4a 0%, #0f766e 45%, #042f2e 100%)', stops: ['#134e4a', '#0f766e', '#042f2e'], textColor: '#CCFBF1' },
   { id: 'led-matrix', name: 'LED 矩阵', tone: 'dark', css: 'radial-gradient(circle at 50% 40%, #1e293b 0%, #0f172a 70%)', stops: ['#1e293b', '#0f172a', '#020617'], textColor: '#E2E8F0' },
+  { id: 'dark-construction', name: '深色构造展示', tone: 'dark', css: 'repeating-linear-gradient(0deg, rgba(255,255,255,.07) 0 1px, transparent 1px 44px), repeating-linear-gradient(90deg, rgba(255,255,255,.07) 0 1px, transparent 1px 44px), radial-gradient(70% 60% at 50% 42%, #232733 0%, #0c0e13 70%, #05060a 100%)', stops: ['#232733', '#0c0e13', '#05060a'], textColor: '#F4F4F5' },
   { id: 'editorial-paper', name: '编辑纸张', tone: 'light', css: 'linear-gradient(160deg, #faf6ec 0%, #f1e9d8 100%)', stops: ['#faf6ec', '#f4ecd9', '#e9dec6'], textColor: '#23201B' },
   { id: 'iridescent-sand', name: '幻彩透砂', tone: 'light', css: 'linear-gradient(135deg, #fdf4ff 0%, #e0f2fe 50%, #fef9c3 100%)', stops: ['#fdf4ff', '#e0f2fe', '#fef9c3'], textColor: '#312E81' },
   { id: 'morning-mist', name: '晨雾光域', tone: 'light', css: 'radial-gradient(90% 80% at 50% 20%, #ffffff 0%, #e8eef7 60%, #d7e2f2 100%)', stops: ['#ffffff', '#e8eef7', '#d7e2f2'], textColor: '#1E293B' },
@@ -39,7 +40,7 @@ export function recommendShowcase(industry: string): string[] {
   return ['editorial-paper', 'void', 'morning-mist', 'iridescent-sand'];
 }
 
-/** 交互式展示 HTML（单文件）：内嵌 SVG logo + 12 背景切换 + canvas 动态背景。 */
+/** 交互式展示 HTML（单文件）：内嵌 SVG logo + 13 背景切换 + canvas 动态背景。 */
 const escHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 export function buildShowcaseHtml(logoSvg: string, name: string): string {
   name = escHtml(name);

@@ -163,6 +163,19 @@ inspirationSeeds.push(
   { id: 'guizang-ai', title: 'guizang.ai', kind: 'library', url: 'https://guizang.ai', tags: ['案例库', '作者站'], note: '歸藏个人站与作品。', palette: ['#17181F', '#F5B544', '#FBF8F1'] },
 );
 
+inspirationSeeds.push(
+  {
+    id: 'sdymoon-favorite-icons', title: '年度精选图标 · Moon / SDYMOONDESIGN (X)', kind: 'author',
+    url: 'https://x.com/Sdymoondesign/status/2134632852541341735',
+    tags: ['作者案例', '极简角色', '构造展示'],
+    note: '20 张年度图标精选（链接外跳看原作）：深色展示底 + 构造网格/轨道线延伸到图标之外 + 底部签名；主体极简（双眼、交通工具脸、轨道原子、线框多面体、花瓣蝴蝶、半脸拼贴）。本应用以原创元素/模板实现其方法，展示页「深色构造展示」背景复刻版式。',
+    palette: ['#0B1530', '#FACC15', '#22C55E'], effectId: 'flat', templateId: 'eyes-only-character',
+  },
+  { id: 'style-eyes-only', title: '风格 · 双眼极简角色', kind: 'style', url: 'https://x.com/Sdymoondesign/status/2134632852541341735', tags: ['风格卡', '极简角色'], note: '深色渐变底只留一双眼睛：删到只剩情绪，16px 仍可辨。模板「双眼极简角色」可直接改色。', palette: ['#1E3A8A', '#FFFFFF', '#0B1530'], effectId: 'flat', templateId: 'eyes-only-character' },
+  { id: 'style-object-face', title: '风格 · 物件正脸', kind: 'style', url: 'https://x.com/Sdymoondesign/status/2134632852541341735', tags: ['风格卡', '物件角色'], note: '交通工具/物件正视图即一张脸：挡风玻璃是额头、车灯是眼睛。模板「交通工具脸」。', palette: ['#FACC15', '#16A34A', '#FEF9C3'], effectId: 'clay', templateId: 'vehicle-face' },
+  { id: 'style-dark-construction-showcase', title: '风格 · 深色构造展示', kind: 'style', url: 'https://x.com/Sdymoondesign/status/2134632852541341735', tags: ['风格卡', '构造展示'], note: '深底 + 构造网格/轨道线越过图标边界 + 底部签名，把过程感做成版式。展示页选「深色构造展示」背景并填签名。', palette: ['#111827', '#FFFFFF', '#22C55E'], effectId: 'flat', templateId: 'orbit-atom' },
+);
+
 export interface UserInspiration {
   id: string;
   title: string;

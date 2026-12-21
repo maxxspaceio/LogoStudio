@@ -39,7 +39,10 @@ for (const e of elements) elCats[e.category] = (elCats[e.category] ?? 0) + 1;
 console.log('  元素分类:', JSON.stringify(elCats));
 ok(inspirationSeeds.length >= 30, `灵感库种子 ${inspirationSeeds.length} ≥ 30`);
 ok(designSystems.length >= 18, `规范库种子 ${designSystems.length} ≥ 18`);
-ok(showcaseBgs.length === 12, '展示背景 12 种');
+ok(showcaseBgs.length === 13 && showcaseBgs.some((b) => b.id === 'dark-construction'), '展示背景 13 种（含深色构造展示）');
+ok(['eyes-only','vehicle-face','orbit-atom','wireframe-poly','petal-butterfly','split-face'].every((id) => elements.some((e) => e.id === id)), 'Moon 方法元素 6 个齐全');
+ok(['eyes-only-character','vehicle-face','orbit-atom','wireframe-poly','petal-butterfly','split-face'].every((id) => templates.some((t) => t.id === id)), 'Moon 方法模板 6 个齐全');
+ok(inspirationSeeds.some((x) => x.id === 'sdymoon-favorite-icons' && x.url.includes('2134632852541341735')), 'SDYMOONDESIGN 灵感种子 link-out');
 
 console.log('== 模板与序列化 ==');
 for (const t of templates) {
@@ -463,7 +466,7 @@ for (const e of elements) {
     if (!(a > 0 && a <= 11000)) elementFails++;
   } catch { elementFails++; }
 }
-ok(elementFails === 0, 'B2 全部 92 元素可提取轮廓且面积在盒内（含组级继承/clip）');
+ok(elementFails === 0, 'B2 全部元素可提取轮廓且面积在盒内（含组级继承/clip）');
 const { generateLogoVariants, parseSvgToLayers, hexToRgb, colorReadout, rgbToHex, rgbToCmyk, swatchesToAse, swatchesToGpl } =
   await import('../src/essentials.ts');
 const variantBoundsOk = generateLogoVariants(templates[0].project)
