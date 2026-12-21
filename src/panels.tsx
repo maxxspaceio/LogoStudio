@@ -16,6 +16,7 @@ import {
   type IpDirection, type IpInput,
 } from './ipMascot.ts';
 import { buildShowcaseHtml, recommendShowcase, showcaseBgs } from './showcase.ts';
+import { RECIPES } from './recipes.ts';
 import { download, svgToPng } from './icon.ts';
 import {
   generateAiConcepts, loadAiSettings, saveAiSettings,
@@ -86,6 +87,23 @@ export function LayerProps({ layer, onPatch, onDuplicate, onDelete }: {
         <button className="btn small" onClick={() => onPatch({ flipX: !layer.flipX })}>翻转</button>
       </div>
       <h3>填充</h3>
+      {layer.type === 'path' && <>
+        <p className="hint">{layer.pathAnchors
+          ? `钢笔路径 · ${layer.pathAnchors.length} 个锚点 · ${layer.pathClosed ? '闭合' : '开放'}。画布上拖锚点/手柄，Alt+点击切换平滑/尖角，双击路径段加锚点，选中锚点后 Delete 删除。`
+          : `多边形路径（布尔/偏移/描摹结果）· ${layer.pathPolygons?.length ?? 0} 个轮廓组。`}</p>
+        <label className="check-row">
+          <input type="checkbox" checked={!!layer.fillNone}
+            onChange={(e) => onPatch({ fillNone: e.target.checked })} />
+          无填充（只描边）
+        </label>
+        {layer.pathPolygons && (
+          <label className="check-row">
+            <input type="checkbox" checked={!!layer.pathSmooth}
+              onChange={(e) => onPatch({ pathSmooth: e.target.checked })} />
+            平滑曲线渲染
+          </label>
+        )}
+      </>}
       <div className="seg">
         <button className={layer.fillType === 'solid' ? 'on' : ''} onClick={() => onPatch({ fillType: 'solid' })}>纯色</button>
         <button className={layer.fillType === 'gradient' ? 'on' : ''} onClick={() => onPatch({ fillType: 'gradient' })}>渐变</button>
@@ -322,7 +340,7 @@ export function AutoPanel({ onLoad, flash }: {
         <div className="concept-grid">
           {all.map((c, idx) => (
             <article key={c.id + c.label} className={`concept-card${selected === c.id ? ' selected' : ''}`}>
-              <button className="concept-thumb" title="载入画布编辑"
+              <button className="concept-thumb" title="载入手工设计继续编辑（二次设计）"
                 onClick={() => { onLoad(c.project, c.id); setSelected(c.id); }}>
                 {readability ? (
                   <span className="readability">
@@ -337,7 +355,7 @@ export function AutoPanel({ onLoad, flash }: {
               <span className="concept-label">{c.label}</span>
               <p className="rationale">{c.rationale}</p>
               <div className="concept-actions">
-                <button className="mini" title="载入画布" onClick={() => { onLoad(c.project, c.id); setSelected(c.id); }}>载入</button>
+                <button className="mini" title="载入手工设计继续编辑（二次设计）" onClick={() => { onLoad(c.project, c.id); setSelected(c.id); }}>载入手工编辑</button>
                 <button className="mini" title="标记选中（写入工程）" onClick={() => { setSelected(c.id); onLoad(c.project, c.id); }}>选中</button>
                 <button className="mini" title="收藏/钉住，换一批保留"
                   onClick={() => setPinned((p) => p.some((x) => x.id === c.id && x.label === c.label)
@@ -453,9 +471,10 @@ function loadJson<T>(key: string, fallback: T): T {
   try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) as T : fallback; } catch { return fallback; }
 }
 
-export function InspirationPanel({ onApplyPalette, onApplyStyle, flash }: {
+export function InspirationPanel({ onApplyPalette, onApplyStyle, onGenerate, flash }: {
   onApplyPalette: (c1: string, c2: string) => void;
   onApplyStyle: (effectId: string, paletteIndex?: number) => void;
+  onGenerate?: (title: string) => void;
   flash: (s: string) => void;
 }) {
   const [query, setQuery] = useState('');
@@ -544,6 +563,7 @@ export function InspirationPanel({ onApplyPalette, onApplyStyle, flash }: {
                   <a className="mini link" href={s.url} target="_blank" rel="noreferrer">打开原作</a>
                   <button className="mini" onClick={() => onApplyPalette(s.palette[0], s.palette[1] ?? s.palette[0])}>应用配色</button>
                   {s.effectId && <button className="mini" onClick={() => onApplyStyle(s.effectId!, s.paletteIndex)}>应用风格</button>}
+                  {onGenerate && <button className="mini" title="去 AI 生成模块，按此案例选配方" onClick={() => onGenerate(s.title)}>以此生成</button>}
                   <button className="mini" onClick={() => toggleFav(s.id)}>{favs.includes(s.id) ? '已收藏' : '收藏'}</button>
                 </div>
               </div>
@@ -838,4 +858,40 @@ function DynamicBg({ mode }: { mode: 'led' | 'fluid' | 'ripple' }) {
     return () => { cancelAnimationFrame(raf); parent.removeEventListener('pointermove', onMove); };
   }, [mode]);
   return <canvas ref={ref} className="dynamic-bg" aria-hidden />;
+}
+
+/* ---------- AI 生成配方/技能预设 ---------- */
+export function RecipePanel({ flash, onUseLocal, hint }: {
+  flash: (s: string) => void;
+  onUseLocal: () => void;
+  hint?: string;
+}) {
+  const [openId, setOpenId] = useState<string | null>(RECIPES[4].id);
+  return (
+    <section>
+      <h3>生成配方 / 技能预设</h3>
+      <p className="hint">参考 Maxx 提供的技能整理。本地能跑的直接跑；需外部图像模型的部分给提示词模板，不假装本地生成。候选统一「载入手工编辑」二次设计。</p>
+      {hint && <p className="hint recipe-hint">以「{hint}」为参考：挑一张配方卡，按流程生成，或复制提示词去外部模型。</p>}
+      {RECIPES.map((r) => (
+        <article key={r.id} className={`recipe-card${openId === r.id ? ' open' : ''}`}>
+          <button className="recipe-head" onClick={() => setOpenId(openId === r.id ? null : r.id)}>
+            <b>{r.name}</b><span>{r.source}</span>
+          </button>
+          {openId === r.id && (
+            <div className="recipe-body">
+              <p><em>适用场景</em>{r.scene}</p>
+              <ol>{r.steps.map((st, i) => <li key={i}>{st}</li>)}</ol>
+              <p className="recipe-local">{r.local}</p>
+              <p className="recipe-external">{r.external}</p>
+              <textarea className="prompt-box" readOnly rows={4} value={r.prompt} />
+              <div className="concept-actions">
+                <button className="mini" onClick={() => { void navigator.clipboard?.writeText(r.prompt); flash('提示词模板已复制（替换 {品牌}/{主体}/{主色}）'); }}>复制提示词模板</button>
+                <button className="mini" onClick={onUseLocal}>去本地自动生成</button>
+              </div>
+            </div>
+          )}
+        </article>
+      ))}
+    </section>
+  );
 }

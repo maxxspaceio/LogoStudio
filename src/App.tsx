@@ -6,6 +6,12 @@ import {
   validateProject, type Appearance, type Layer, type LayerType, type Project, type Variant,
 } from './model.ts';
 import { glyphs } from './glyphs.ts';
+import {
+  BOOLEAN_LABELS, OutlineError, alignLayers, booleanLayers, distributeLayers, mirrorGeometry,
+  multiToLayerGeometry, offsetLayer, strokeToOutline, traceBitmap,
+  type BooleanOp, type MultiPolygon, type Pt,
+} from './geometry.ts';
+import { anchorsToD, polygonsToD, type PathAnchor } from './model.ts';
 import { elementCategories, elements, renderElement } from './elements.ts';
 import { templateCategories, templates } from './templates.ts';
 import { runChecks } from './checks.ts';
@@ -16,8 +22,11 @@ import { buildShowcaseHtml } from './showcase.ts';
 import { download, svgToPng } from './icon.ts';
 import type { DesignSystemSeed } from './designSystems.ts';
 import {
-  AutoPanel, ColorField, InspirationPanel, LayerProps, ShowcasePanel, SliderField, SpecPanel,
+  AutoPanel, ColorField, InspirationPanel, LayerProps, RecipePanel, ShowcasePanel, SliderField, SpecPanel,
 } from './panels.tsx';
+import {
+  MODULES, defaultTabOf, isModuleId, moduleOfTab, tabsOfModule, type LeftTab, type ModuleId,
+} from './modules.ts';
 import './styles.css';
 
 const LS_PROJECT = 'icon-studio-project-v2';
@@ -41,17 +50,49 @@ const SHAPES: { type: LayerType; label: string }[] = [
   { type: 'mascot', label: '吉祥物脸' }, { type: 'text', label: '文字' },
 ];
 
-type LeftTab = 'auto' | 'templates' | 'components' | 'layers' | 'inspiration' | 'specs' | 'showcase';
 type RightTab = 'props' | 'system' | 'variants' | 'checks';
 
 export default function App() {
   const [project, setProject] = useState<Project>(initialProject);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const selectedId = selectedIds[selectedIds.length - 1] ?? null;
+  const setSelectedId = (id: string | null) => setSelectedIds(id ? [id] : []);
+  const [tool, setTool] = useState<'select' | 'pen' | 'hand'>('select');
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const panRef = useRef<null | { sx: number; sy: number; px: number; py: number }>(null);
+  const [penDraft, setPenDraft] = useState<{ x: number; y: number; hIn: [number, number] | null; hOut: [number, number] | null }[]>([]);
+  const [selectedAnchor, setSelectedAnchor] = useState<number | null>(null);
+  const [marquee, setMarquee] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+  const [offsetVal, setOffsetVal] = useState(24);
+  const [radiusVal, setRadiusVal] = useState(96);
+  const [traceImg, setTraceImg] = useState<{ url: string; w: number; h: number; lum: Uint8ClampedArray; name: string } | null>(null);
+  const [traceThreshold, setTraceThreshold] = useState(160);
+  const [traceInvert, setTraceInvert] = useState(false);
+  const [traceSimplify, setTraceSimplify] = useState(2);
+  const [traceSmooth, setTraceSmooth] = useState(true);
+  const [traceColor, setTraceColor] = useState('#23201B');
   const [leftTab, setLeftTab] = useState<LeftTab>(() => {
-    const t = new URLSearchParams(window.location.search).get('tab');
-    return (['auto', 'templates', 'components', 'layers', 'inspiration', 'specs', 'showcase'] as const)
-      .includes(t as LeftTab) ? (t as LeftTab) : 'auto';
+    const q = new URLSearchParams(window.location.search);
+    const t = q.get('tab');
+    const all = MODULES.flatMap((m) => m.tabs.map((x) => x.id));
+    if (t && all.includes(t as LeftTab)) return t as LeftTab;
+    const mod = q.get('module');
+    return isModuleId(mod) ? defaultTabOf(mod) : 'layers';
   });
+  const [moduleId, setModuleId] = useState<ModuleId>(() => {
+    const q = new URLSearchParams(window.location.search);
+    const mod = q.get('module');
+    if (isModuleId(mod)) return mod;
+    const t = q.get('tab');
+    return t ? moduleOfTab(t as LeftTab) : 'manual';
+  });
+  const [recipeHint, setRecipeHint] = useState('');
+  /** 切模块只换左面板；工程/画布/候选/选中状态全部保留。 */
+  const switchModule = (m: ModuleId) => {
+    setModuleId(m);
+    setLeftTab((t) => (moduleOfTab(t) === m ? t : defaultTabOf(m)));
+  };
+  const goManual = () => { setModuleId('manual'); setLeftTab('layers'); };
   const [rightTab, setRightTab] = useState<RightTab>('props');
   const [zoom, setZoom] = useState(0.92);
   const [gridMode, setGridMode] = useState<'off' | 'fine' | '8x8'>('off');
@@ -85,6 +126,12 @@ export default function App() {
     mode: 'move' | 'resize' | 'rotate'; id: string;
     startX: number; startY: number; layer: Layer; snapshot: Project;
     centerClient: { x: number; y: number }; startAngle: number;
+    group?: { id: string; x: number; y: number }[];
+  }>(null);
+  const penDragRef = useRef(false);
+  const marqueeRef = useRef<null | { x0: number; y0: number; shift: boolean; moved: boolean }>(null);
+  const anchorDragRef = useRef<null | {
+    kind: 'anchor' | 'hIn' | 'hOut'; index: number; snapshot: Project;
   }>(null);
 
   const selected = project.layers.find((l) => l.id === selectedId) ?? null;
@@ -153,6 +200,7 @@ export default function App() {
     apply(next);
     setSelectedId(null);
     pushRecent(next);
+    goManual();
     flash(optionId ? `已载入 ${optionId}，可继续二次设计` : `已载入「${next.name}」`);
   };
 
@@ -182,12 +230,61 @@ export default function App() {
     mutate((p) => { p.layers = p.layers.filter((l) => l.id !== id); });
     if (selectedId === id) setSelectedId(null);
   };
+  const duplicateSelected = () => {
+    const srcs = projectRef.current.layers.filter((l) => selectedIds.includes(l.id));
+    if (!srcs.length) return;
+    const copies = srcs.map((src) => ({
+      ...JSON.parse(JSON.stringify(src)) as Layer,
+      id: makeLayer(src.type).id, name: `${src.name} 副本`, x: src.x + 36, y: src.y + 36, locked: false,
+    }));
+    mutate((p) => { p.layers.push(...copies); });
+    setSelectedIds(copies.map((c) => c.id));
+  };
+  const deleteSelected = () => {
+    if (!selectedIds.length) return;
+    mutate((p) => { p.layers = p.layers.filter((l) => !selectedIds.includes(l.id)); });
+    setSelectedIds([]);
+  };
   const moveLayerOrder = (id: string, dir: 1 | -1) => mutate((p) => {
     const i = p.layers.findIndex((l) => l.id === id);
     const j = i + dir;
     if (i < 0 || j < 0 || j >= p.layers.length) return;
     [p.layers[i], p.layers[j]] = [p.layers[j], p.layers[i]];
   });
+
+  const boardPoint = (clientX: number, clientY: number): Pt => {
+    const rect = boardRef.current?.getBoundingClientRect();
+    if (!rect) return [0, 0];
+    return [(clientX - rect.left) / scale, (clientY - rect.top) / scale];
+  };
+
+  const finishPen = (closed: boolean) => {
+    const draft = penDraft;
+    if (draft.length < 2) { setPenDraft([]); return; }
+    const xs = draft.map((a) => a.x), ys = draft.map((a) => a.y);
+    const pad = 24;
+    const x = Math.min(...xs) - pad, y = Math.min(...ys) - pad;
+    const w = Math.max(48, Math.max(...xs) - Math.min(...xs) + pad * 2);
+    const h = Math.max(48, Math.max(...ys) - Math.min(...ys) + pad * 2);
+    const anchors: PathAnchor[] = draft.map((a) => ({
+      x: ((a.x - x) / w) * 100, y: ((a.y - y) / h) * 100,
+      hIn: a.hIn ? [(a.hIn[0] / w) * 100, (a.hIn[1] / h) * 100] : null,
+      hOut: a.hOut ? [(a.hOut[0] / w) * 100, (a.hOut[1] / h) * 100] : null,
+    }));
+    const layer = makeLayer('path', {
+      name: closed ? '钢笔闭合路径' : '钢笔路径',
+      x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h),
+      pathAnchors: anchors, pathClosed: closed,
+      fillNone: !closed, fillType: 'gradient', c1: '#7DD3FC', c2: '#2563EB',
+      strokeColor: '#23201B', strokeWidth: closed ? 0 : 14,
+    });
+    setPenDraft([]);
+    setTool('select');
+    mutate((p) => { p.layers.push(layer); });
+    setSelectedId(layer.id);
+    setSelectedAnchor(null);
+    flash(closed ? '闭合路径已创建，可拖锚点/手柄继续编辑' : '开放路径已创建（描边）');
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -196,27 +293,59 @@ export default function App() {
       const mod = e.metaKey || e.ctrlKey;
       if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
       if (typing) return;
-      if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); if (selectedId) duplicateLayer(selectedId); return; }
-      if (!selectedId) return;
-      const layer = projectRef.current.layers.find((l) => l.id === selectedId);
-      if (!layer || layer.locked) return;
-      if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteLayer(selectedId); }
+      if (tool === 'pen') {
+        if (e.key === 'Escape') { setPenDraft([]); setTool('select'); return; }
+        if (e.key === 'Enter') { e.preventDefault(); finishPen(penDraft.length >= 3); return; }
+      }
+      if (e.key.toLowerCase() === 'p' && !mod) { setTool('pen'); flash('钢笔：点击落锚点，拖动拉手柄，点首锚点或 Enter 闭合，Esc 取消'); return; }
+      if (e.key.toLowerCase() === 'v' && !mod) { setTool('select'); setPenDraft([]); return; }
+      if (e.key.toLowerCase() === 'h' && !mod) { setTool('hand'); setPenDraft([]); return; }
+      if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); duplicateSelected(); return; }
+      if (!selectedIds.length) return;
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault();
+        // 选中锚点时优先删锚点
+        const layer = projectRef.current.layers.find((l) => l.id === selectedId);
+        if (layer?.type === 'path' && layer.pathAnchors && selectedAnchor !== null && layer.pathAnchors.length > 2) {
+          patchLayer(layer.id, {
+            pathAnchors: layer.pathAnchors.filter((_, i) => i !== selectedAnchor),
+            pathPolygons: undefined,
+          });
+          setSelectedAnchor(null);
+          flash('锚点已删除');
+          return;
+        }
+        deleteSelected();
+        return;
+      }
       const step = e.shiftKey ? 10 : 1;
       const moves: Record<string, [number, number]> = {
         ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step],
       };
       const m = moves[e.key];
-      if (m) { e.preventDefault(); patchLayer(selectedId, { x: layer.x + m[0], y: layer.y + m[1] }, `nudge-${selectedId}`); }
+      if (m) {
+        e.preventDefault();
+        mutate((p) => {
+          for (const l of p.layers) if (selectedIds.includes(l.id) && !l.locked) { l.x += m[0]; l.y += m[1]; }
+        }, 'nudge-group');
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedId]);
+  }, [selectedIds, selectedAnchor, tool, penDraft]);
 
   const onLayerPointerDown = (e: React.PointerEvent, layer: Layer, mode: 'move' | 'resize' | 'rotate') => {
+    if (tool === 'pen') return;
     if (layer.locked) return;
     e.stopPropagation();
-    setSelectedId(layer.id);
+    if (e.shiftKey && mode === 'move') {
+      setSelectedIds((ids) => (ids.includes(layer.id) ? ids.filter((i) => i !== layer.id) : [...ids, layer.id]));
+      return;
+    }
+    const ids = selectedIds.includes(layer.id) ? selectedIds : [layer.id];
+    if (!selectedIds.includes(layer.id)) setSelectedIds([layer.id]);
+    setSelectedAnchor(null);
     const rect = boardRef.current?.getBoundingClientRect();
     const centerClient = rect
       ? { x: rect.left + (layer.x + layer.w / 2) * scale, y: rect.top + (layer.y + layer.h / 2) * scale }
@@ -225,10 +354,81 @@ export default function App() {
       mode, id: layer.id, startX: e.clientX, startY: e.clientY,
       layer: { ...layer }, snapshot: cloneProject(projectRef.current), centerClient,
       startAngle: Math.atan2(e.clientY - centerClient.y, e.clientX - centerClient.x) * 180 / Math.PI,
+      group: projectRef.current.layers
+        .filter((l) => ids.includes(l.id) && !l.locked)
+        .map((l) => ({ id: l.id, x: l.x, y: l.y })),
     };
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
   };
+
+  const onBoardPointerDown = (e: React.PointerEvent) => {
+    if (tool === 'hand') {
+      panRef.current = { sx: e.clientX, sy: e.clientY, px: pan.x, py: pan.y };
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      return;
+    }
+    const pt = boardPoint(e.clientX, e.clientY);
+    if (tool === 'pen') {
+      if (penDraft.length >= 2 && Math.hypot(pt[0] - penDraft[0].x, pt[1] - penDraft[0].y) < 14 / scale) {
+        finishPen(true);
+        return;
+      }
+      setPenDraft((d) => [...d, { x: pt[0], y: pt[1], hIn: null, hOut: null }]);
+      penDragRef.current = true;
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      return;
+    }
+    marqueeRef.current = { x0: pt[0], y0: pt[1], shift: e.shiftKey, moved: false };
+    setMarquee({ x0: pt[0], y0: pt[1], x1: pt[0], y1: pt[1] });
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  };
+
   const onPointerMove = (e: React.PointerEvent) => {
+    if (panRef.current) {
+      setPan({ x: panRef.current.px + e.clientX - panRef.current.sx, y: panRef.current.py + e.clientY - panRef.current.sy });
+      return;
+    }
+    if (tool === 'pen' && penDragRef.current) {
+      const pt = boardPoint(e.clientX, e.clientY);
+      setPenDraft((d) => {
+        if (!d.length) return d;
+        const last = d[d.length - 1];
+        const vx = pt[0] - last.x, vy = pt[1] - last.y;
+        if (Math.hypot(vx, vy) < 3) return d;
+        return [...d.slice(0, -1), { ...last, hOut: [vx, vy] as [number, number], hIn: [-vx, -vy] as [number, number] }];
+      });
+      return;
+    }
+    if (anchorDragRef.current) {
+      const layer = projectRef.current.layers.find((l) => l.id === selectedId);
+      if (layer?.pathAnchors) {
+        const pt = boardPoint(e.clientX, e.clientY);
+        const local = boardToLocalNorm(layer, pt);
+        const { kind, index } = anchorDragRef.current;
+        const anchors = layer.pathAnchors.map((a, i) => {
+          if (i !== index) return a;
+          if (kind === 'anchor') return { ...a, x: local[0], y: local[1] };
+          const handle: [number, number] = [local[0] - a.x, local[1] - a.y];
+          if (kind === 'hOut') {
+            return { ...a, hOut: handle, hIn: a.hIn ? [-handle[0], -handle[1]] as [number, number] : a.hIn };
+          }
+          return { ...a, hIn: handle, hOut: a.hOut ? [-handle[0], -handle[1]] as [number, number] : a.hOut };
+        });
+        const next = cloneProject(projectRef.current);
+        const target = next.layers.find((l) => l.id === layer.id);
+        if (target) { target.pathAnchors = anchors; target.pathPolygons = undefined; }
+        apply(next, { history: false });
+      }
+      return;
+    }
+    if (marqueeRef.current) {
+      const pt = boardPoint(e.clientX, e.clientY);
+      if (Math.hypot(pt[0] - marqueeRef.current.x0, pt[1] - marqueeRef.current.y0) > 4) {
+        marqueeRef.current.moved = true;
+      }
+      setMarquee({ x0: marqueeRef.current.x0, y0: marqueeRef.current.y0, x1: pt[0], y1: pt[1] });
+      return;
+    }
     const d = dragRef.current;
     if (!d) return;
     const dx = (e.clientX - d.startX) / scale;
@@ -236,7 +436,12 @@ export default function App() {
     const next = cloneProject(projectRef.current);
     const l = next.layers.find((x) => x.id === d.id);
     if (!l) return;
-    if (d.mode === 'move') { l.x = Math.round(d.layer.x + dx); l.y = Math.round(d.layer.y + dy); }
+    if (d.mode === 'move') {
+      for (const g of d.group ?? [{ id: d.id, x: d.layer.x, y: d.layer.y }]) {
+        const t = next.layers.find((x) => x.id === g.id);
+        if (t) { t.x = Math.round(g.x + dx); t.y = Math.round(g.y + dy); }
+      }
+    }
     if (d.mode === 'resize') {
       l.w = Math.max(24, Math.round(d.layer.w + dx));
       l.h = Math.max(24, Math.round(d.layer.h + dy));
@@ -250,6 +455,33 @@ export default function App() {
     apply(next, { history: false });
   };
   const onPointerUp = () => {
+    if (panRef.current) { panRef.current = null; return; }
+    if (penDragRef.current) { penDragRef.current = false; return; }
+    if (anchorDragRef.current) {
+      pastRef.current.push(anchorDragRef.current.snapshot);
+      futureRef.current = [];
+      setHist({ past: pastRef.current.length, future: futureRef.current.length });
+      anchorDragRef.current = null;
+      return;
+    }
+    if (marqueeRef.current) {
+      const mq = marqueeRef.current;
+      marqueeRef.current = null;
+      const rect = marquee;
+      setMarquee(null);
+      if (!mq.moved || !rect) {
+        if (!mq.shift) { setSelectedIds([]); setSelectedAnchor(null); }
+        return;
+      }
+      const [x0, x1] = [Math.min(rect.x0, rect.x1), Math.max(rect.x0, rect.x1)];
+      const [y0, y1] = [Math.min(rect.y0, rect.y1), Math.max(rect.y0, rect.y1)];
+      const hits = projectRef.current.layers
+        .filter((l) => l.visible && l.x < x1 && l.x + l.w > x0 && l.y < y1 && l.y + l.h > y0)
+        .map((l) => l.id);
+      setSelectedIds((ids) => (mq.shift ? [...new Set([...ids, ...hits])] : hits));
+      flash(`框选 ${hits.length} 个图层`);
+      return;
+    }
     const d = dragRef.current;
     if (!d) return;
     dragRef.current = null;
@@ -257,6 +489,317 @@ export default function App() {
     futureRef.current = [];
     setHist({ past: pastRef.current.length, future: futureRef.current.length });
   };
+
+  /** 画板坐标 -> 图层归一化局部坐标（逆旋转/flip）。 */
+  const boardToLocalNorm = (layer: Layer, pt: Pt): Pt => {
+    const cx = layer.x + layer.w / 2, cy = layer.y + layer.h / 2;
+    let dx = pt[0] - cx, dy = pt[1] - cy;
+    const rad = (-layer.rotation * Math.PI) / 180;
+    const rx = dx * Math.cos(rad) - dy * Math.sin(rad);
+    const ry = dx * Math.sin(rad) + dy * Math.cos(rad);
+    dx = layer.flipX ? -rx : rx; dy = ry;
+    return [((dx + layer.w / 2) / layer.w) * 100, ((dy + layer.h / 2) / layer.h) * 100];
+  };
+  const localNormToBoard = (layer: Layer, nx: number, ny: number): Pt => {
+    const cx = layer.x + layer.w / 2, cy = layer.y + layer.h / 2;
+    let dx = (nx / 100) * layer.w - layer.w / 2;
+    const dy = (ny / 100) * layer.h - layer.h / 2;
+    if (layer.flipX) dx = -dx;
+    const rad = (layer.rotation * Math.PI) / 180;
+    return [cx + dx * Math.cos(rad) - dy * Math.sin(rad), cy + dx * Math.sin(rad) + dy * Math.cos(rad)];
+  };
+
+
+  const toggleAnchorSmooth = (layer: Layer, index: number) => {
+    if (!layer.pathAnchors) return;
+    const anchors = layer.pathAnchors.map((a, i) => {
+      if (i !== index) return a;
+      if (a.hIn || a.hOut) return { ...a, hIn: null, hOut: null };
+      const prev = layer.pathAnchors![(i - 1 + layer.pathAnchors!.length) % layer.pathAnchors!.length];
+      const next = layer.pathAnchors![(i + 1) % layer.pathAnchors!.length];
+      const vx = (next.x - prev.x) / 6, vy = (next.y - prev.y) / 6;
+      return { ...a, hOut: [vx, vy] as [number, number], hIn: [-vx, -vy] as [number, number] };
+    });
+    patchLayer(layer.id, { pathAnchors: anchors, pathPolygons: undefined });
+    setSelectedAnchor(index);
+    flash('锚点已切换平滑/尖角（Alt+点击）');
+  };
+  const insertAnchorAt = (layer: Layer, boardPt: Pt) => {
+    if (!layer.pathAnchors?.length) return;
+    const local = boardToLocalNorm(layer, boardPt);
+    const anchors = layer.pathAnchors;
+    const count = layer.pathClosed ? anchors.length : anchors.length - 1;
+    let bestSeg = 0, bestD = Infinity;
+    for (let i = 0; i < count; i++) {
+      const a = anchors[i], b = anchors[(i + 1) % anchors.length];
+      for (let t = 0; t <= 20; t++) {
+        const u = t / 20;
+        // 三次贝塞尔采样找最近段
+        const c1: Pt = a.hOut ? [a.x + a.hOut[0], a.y + a.hOut[1]] : [a.x, a.y];
+        const c2: Pt = b.hIn ? [b.x + b.hIn[0], b.y + b.hIn[1]] : [b.x, b.y];
+        const mt = 1 - u;
+        const px = mt ** 3 * a.x + 3 * mt * mt * u * c1[0] + 3 * mt * u * u * c2[0] + u ** 3 * b.x;
+        const py = mt ** 3 * a.y + 3 * mt * mt * u * c1[1] + 3 * mt * u * u * c2[1] + u ** 3 * b.y;
+        const d = Math.hypot(px - local[0], py - local[1]);
+        if (d < bestD) { bestD = d; bestSeg = i; }
+      }
+    }
+    const next = [...anchors];
+    next.splice(bestSeg + 1, 0, { x: local[0], y: local[1], hIn: null, hOut: null });
+    patchLayer(layer.id, { pathAnchors: next, pathPolygons: undefined });
+    setSelectedAnchor(bestSeg + 1);
+    flash('已在路径段上插入锚点');
+  };
+
+  /* ---------- 绘制操作：布尔 / 偏移 / 描边转轮廓 / 对齐分布镜像 ---------- */
+  const selectedLayers = project.layers.filter((l) => selectedIds.includes(l.id));
+  const resultLayer = (mp: MultiPolygon, name: string, inherit: Layer): Layer => {
+    const geo = multiToLayerGeometry(mp);
+    return makeLayer('path', {
+      name, ...geo, pathClosed: true, fillNone: false,
+      fillType: inherit.fillType, c1: inherit.c1, c2: inherit.c2, angle: inherit.angle,
+      strokeColor: inherit.strokeColor, strokeWidth: 0,
+      shadowBlur: inherit.shadowBlur, shadowY: inherit.shadowY,
+      shadowOpacity: inherit.shadowOpacity, shadowColor: inherit.shadowColor,
+      gloss: inherit.gloss, opacity: inherit.opacity,
+    });
+  };
+  const replaceWithResult = (mp: MultiPolygon, name: string, inherit: Layer, removeIds: string[]) => {
+    const layer = resultLayer(mp, name, inherit);
+    mutate((p) => {
+      const topIdx = Math.max(...removeIds.map((id) => p.layers.findIndex((l) => l.id === id)));
+      p.layers = p.layers.filter((l) => !removeIds.includes(l.id));
+      p.layers.splice(Math.min(topIdx, p.layers.length), 0, layer);
+    });
+    setSelectedId(layer.id);
+    setSelectedAnchor(null);
+    return layer;
+  };
+  const runBoolean = (op: BooleanOp) => {
+    const layers = projectRef.current.layers.filter((l) => selectedIds.includes(l.id) && !l.locked);
+    if (layers.length < 2) { flash('布尔运算需要 Shift 点选或框选至少 2 个图层'); return; }
+    try {
+      const mp = booleanLayers(layers, op);
+      replaceWithResult(mp, `布尔${BOOLEAN_LABELS[op]}`, layers[layers.length - 1], layers.map((l) => l.id));
+      flash(`布尔${BOOLEAN_LABELS[op]}完成（${layers.length} 个图层合并为路径，可撤销）`);
+    } catch (err) {
+      flash(err instanceof OutlineError ? err.message : '布尔运算失败');
+    }
+  };
+  const runOffset = (d: number) => {
+    const layers = projectRef.current.layers.filter((l) => selectedIds.includes(l.id) && !l.locked);
+    if (!layers.length) { flash('先选中要偏移的图层'); return; }
+    try {
+      const results = layers.map((l) => resultLayer(offsetLayer(l, d), `${l.name} 偏移${d > 0 ? '+' : ''}${d}`, l));
+      mutate((p) => {
+        p.layers = p.layers.flatMap((l) => {
+          const idx = layers.findIndex((x) => x.id === l.id);
+          return idx >= 0 ? [results[idx]] : [l];
+        });
+      });
+      setSelectedIds(results.map((r) => r.id));
+      flash(`路径偏移 ${d > 0 ? '外扩' : '内缩'} ${Math.abs(d)}px 完成`);
+    } catch (err) {
+      flash(err instanceof OutlineError ? err.message : '路径偏移失败');
+    }
+  };
+  const runStrokeOutline = () => {
+    const layers = projectRef.current.layers.filter((l) => selectedIds.includes(l.id) && !l.locked);
+    if (!layers.length) { flash('先选中带描边的图层'); return; }
+    try {
+      const results = layers.map((l) => {
+        const r = resultLayer(strokeToOutline(l), `${l.name} 描边轮廓`, l);
+        r.fillType = 'solid'; r.c1 = l.type === 'glyph' && l.strokeWidth > 0 ? l.c1 : l.strokeColor;
+        return r;
+      });
+      mutate((p) => {
+        p.layers = p.layers.flatMap((l) => {
+          const idx = layers.findIndex((x) => x.id === l.id);
+          return idx >= 0 ? [results[idx]] : [l];
+        });
+      });
+      setSelectedIds(results.map((r) => r.id));
+      flash('描边已转轮廓（线条变面）');
+    } catch (err) {
+      flash(err instanceof OutlineError ? err.message : '描边转轮廓失败');
+    }
+  };
+  const applyPatches = (patches: Map<string, { x?: number; y?: number }>, label: string) => {
+    if (!patches.size) { flash(label); return; }
+    mutate((p) => {
+      for (const l of p.layers) {
+        const patch = patches.get(l.id);
+        if (patch && !l.locked) Object.assign(l, patch);
+      }
+    });
+    flash(label);
+  };
+  const runAlign = (mode: Parameters<typeof alignLayers>[1], label: string) => {
+    const layers = projectRef.current.layers.filter((l) => selectedIds.includes(l.id));
+    applyPatches(alignLayers(layers, mode, dims),
+      layers.length > 1 ? `已${label}对齐（相对选区）` : `已${label}对齐（相对画板）`);
+  };
+  const runDistribute = (axis: 'x' | 'y') => {
+    const layers = projectRef.current.layers.filter((l) => selectedIds.includes(l.id));
+    if (layers.length < 3) { flash('分布需要至少 3 个图层'); return; }
+    applyPatches(distributeLayers(layers, axis), axis === 'x' ? '已水平等距分布' : '已垂直等距分布');
+  };
+  const runMirrorCopy = (axis: 'vertical' | 'horizontal') => {
+    const layers = projectRef.current.layers.filter((l) => selectedIds.includes(l.id));
+    if (!layers.length) { flash('先选中要镜像复制的图层'); return; }
+    const center = layers.length > 1
+      ? (axis === 'vertical'
+        ? (Math.min(...layers.map((l) => l.x)) + Math.max(...layers.map((l) => l.x + l.w))) / 2
+        : (Math.min(...layers.map((l) => l.y)) + Math.max(...layers.map((l) => l.y + l.h))) / 2)
+      : (axis === 'vertical' ? dims.w / 2 : dims.h / 2);
+    const copies = layers.map((src) => ({
+      ...JSON.parse(JSON.stringify(src)) as Layer,
+      id: makeLayer(src.type).id, name: `${src.name} 镜像`, locked: false,
+      ...mirrorGeometry(src, axis, center),
+    }));
+    mutate((p) => { p.layers.push(...copies); });
+    setSelectedIds(copies.map((c) => c.id));
+    flash(axis === 'vertical' ? '已沿竖轴镜像复制' : '已沿横轴镜像复制');
+  };
+  const runRadiusUnify = (scope: 'selected' | 'all') => {
+    let count = 0;
+    mutate((p) => {
+      for (const l of p.layers) {
+        const inScope = scope === 'all' || selectedIds.includes(l.id);
+        if (inScope && (l.type === 'rect' || l.type === 'pill')) {
+          l.radius = Math.min(radiusVal, Math.min(l.w, l.h) / 2);
+          count++;
+        }
+      }
+    });
+    flash(count ? `已统一 ${count} 个图层圆角为 r${radiusVal}` : '没有可统一圆角的矩形/胶囊图层');
+  };
+
+  /* ---------- 草图描摹 ---------- */
+  const loadTraceImage = async (file: File) => {
+    try {
+      const bmp = await createImageBitmap(file);
+      const cap = 512;
+      const ratio = Math.min(1, cap / Math.max(bmp.width, bmp.height));
+      const w = Math.max(2, Math.round(bmp.width * ratio));
+      const h = Math.max(2, Math.round(bmp.height * ratio));
+      const canvas = document.createElement('canvas');
+      canvas.width = w; canvas.height = h;
+      const ctx = canvas.getContext('2d')!;
+      ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(bmp, 0, 0, w, h);
+      const data = ctx.getImageData(0, 0, w, h).data;
+      const lum = new Uint8ClampedArray(w * h);
+      for (let i = 0; i < w * h; i++) {
+        lum[i] = 0.2126 * data[i * 4] + 0.7152 * data[i * 4 + 1] + 0.0722 * data[i * 4 + 2];
+      }
+      setTraceImg({ url: URL.createObjectURL(file), w, h, lum, name: file.name });
+      setLeftTab('components');
+      flash('草图已载入，调阈值后点「生成矢量」');
+    } catch { flash('图片读取失败'); }
+  };
+  const traceResult = useMemo(() => {
+    if (!traceImg) return null;
+    try {
+      return traceBitmap(traceImg.w, traceImg.h, traceImg.lum, {
+        threshold: traceThreshold, invert: traceInvert, simplify: traceSimplify,
+      });
+    } catch { return null; }
+  }, [traceImg, traceThreshold, traceInvert, traceSimplify]);
+  const applyTrace = () => {
+    if (!traceImg || !traceResult?.length) { flash('描摹结果为空，调低阈值或勾选反相试试'); return; }
+    const fit = 760 / Math.max(traceImg.w, traceImg.h);
+    const scaled: MultiPolygon = traceResult.map((poly) => poly.map((ring) =>
+      ring.map(([x, y]) => [x * fit + (dims.w - traceImg.w * fit) / 2, y * fit + (dims.h - traceImg.h * fit) / 2] as Pt)));
+    try {
+      const geo = multiToLayerGeometry(scaled);
+      const layer = makeLayer('path', {
+        name: `描摹 ${traceImg.name.replace(/\.[^.]+$/, '')}`,
+        ...geo, pathClosed: true, pathSmooth: traceSmooth, fillNone: false,
+        fillType: 'solid', c1: traceColor, strokeWidth: 0,
+      });
+      mutate((p) => { p.layers.push(layer); });
+      setSelectedId(layer.id);
+      flash(`描摹完成：${traceResult.length} 个轮廓组，已生成矢量路径图层`);
+    } catch (err) {
+      flash(err instanceof OutlineError ? err.message : '描摹失败');
+    }
+  };
+
+
+  /* 演示场景（?demo=pen|boolean|trace，截图与验收用） */
+  const demoDoneRef = useRef(false);
+  useEffect(() => {
+    if (demoDoneRef.current) return;
+    demoDoneRef.current = true;
+    queueMicrotask(() => runDemo());
+    function runDemo() {
+    const demo = new URLSearchParams(window.location.search).get('demo');
+    if (!demo) return;
+    if (demo === 'pen') {
+      const layer = makeLayer('path', {
+        name: '钢笔路径', x: 212, y: 212, w: 600, h: 600, pathClosed: true,
+        fillType: 'gradient', c1: '#7DD3FC', c2: '#2563EB', strokeWidth: 0,
+        pathAnchors: [
+          { x: 50, y: 6, hIn: [-22, 2], hOut: [22, 2] },
+          { x: 92, y: 42, hIn: [-2, -22], hOut: [2, 24] },
+          { x: 64, y: 92, hIn: [20, -4], hOut: [-24, 4] },
+          { x: 14, y: 76, hIn: [6, 20], hOut: [-8, -26] },
+          { x: 16, y: 30, hIn: [-6, 22], hOut: [10, -20] },
+        ],
+      });
+      const p = cloneProject(projectRef.current);
+      p.name = '钢笔演示'; p.mode = 'icon';
+      p.bg = { fillType: 'gradient', c1: '#F2F2F2', c2: '#E2E2E2', angle: 135, radius: 228 };
+      p.layers = [layer];
+      apply(p, { history: false });
+      setSelectedId(layer.id);
+      setSelectedAnchor(1);
+      setLeftTab('layers');
+    } else if (demo === 'boolean') {
+      const base = makeLayer('rect', { name: '底板', x: 162, y: 162, w: 700, h: 700, radius: 180 });
+      const hole = makeLayer('circle', { name: '挖洞圆', x: 362, y: 362, w: 300, h: 300 });
+      let result: Layer | null = null;
+      try {
+        result = resultLayer(booleanLayers([hole, base], 'subtract'), '布尔差集（负形）', base);
+        result.fillType = 'gradient'; result.c1 = '#FDBA74'; result.c2 = '#EA580C';
+      } catch { /* ignore */ }
+      const other = makeLayer('circle', { name: '待布尔圆', x: 612, y: 612, w: 260, h: 260, fillType: 'solid', c1: '#2563EB' });
+      const p = cloneProject(projectRef.current);
+      p.name = '布尔演示'; p.mode = 'icon';
+      p.bg = { fillType: 'gradient', c1: '#F2F2F2', c2: '#E2E2E2', angle: 135, radius: 228 };
+      p.layers = result ? [result, other] : [base, hole, other];
+      apply(p, { history: false });
+      setSelectedIds(p.layers.map((l) => l.id));
+      setLeftTab('layers');
+    } else if (demo === 'trace') {
+      const size = 512;
+      const canvas = document.createElement('canvas');
+      canvas.width = size; canvas.height = size;
+      const ctx = canvas.getContext('2d')!;
+      ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, size, size);
+      ctx.strokeStyle = '#1A1A1A'; ctx.lineWidth = 13; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.arc(150, 160, 95, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeRect(300, 80, 150, 150);
+      ctx.beginPath(); ctx.moveTo(120, 430); ctx.lineTo(230, 300); ctx.lineTo(340, 430); ctx.closePath(); ctx.stroke();
+      ctx.beginPath();
+      for (let x = 330; x <= 470; x += 4) {
+        const y = 380 + Math.sin((x - 330) / 22) * 34;
+        if (x === 330) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      const data = ctx.getImageData(0, 0, size, size).data;
+      const lum = new Uint8ClampedArray(size * size);
+      for (let i = 0; i < size * size; i++) {
+        lum[i] = 0.2126 * data[i * 4] + 0.7152 * data[i * 4 + 1] + 0.0722 * data[i * 4 + 2];
+      }
+      setTraceImg({ url: canvas.toDataURL('image/png'), w: size, h: size, lum, name: 'sample-sketch.png' });
+      setLeftTab('components');
+      setTimeout(() => document.getElementById('trace-panel')?.scrollIntoView({ block: 'start' }), 350);
+    }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const fitZoom = () => {
     const el = centerRef.current;
@@ -460,7 +1003,7 @@ export default function App() {
           <span className="brand-mark" aria-hidden>
             <svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 2 C13.4 8.6 15.4 10.6 22 12 C15.4 13.4 13.4 15.4 12 22 C10.6 15.4 8.6 13.4 2 12 C8.6 10.6 10.6 8.6 12 2 Z" fill="#D92D20" /></svg>
           </span>
-          <div><strong>LogoStudio</strong><small>v0.2.2</small></div>
+          <div><strong>LogoStudio</strong><small>v0.3.0</small></div>
         </div>
         <input className="project-name" value={project.name} aria-label="工程名"
           onChange={(e) => mutate((p) => { p.name = e.target.value; }, 'rename-project')} />
@@ -468,6 +1011,11 @@ export default function App() {
           {(Object.keys(ARTBOARDS) as Project['mode'][]).map((m) => (
             <button key={m} className={project.mode === m ? 'on' : ''} onClick={() => switchMode(m)}>{ARTBOARDS[m].label}</button>
           ))}
+        </div>
+        <div className="seg compact" title="工具：V 选择 / P 钢笔 / H 抓手。Shift 点选或拖框多选">
+          <button className={tool === 'select' ? 'on' : ''} onClick={() => { setTool('select'); setPenDraft([]); }}>选择 V</button>
+          <button className={tool === 'pen' ? 'on' : ''} onClick={() => { setTool('pen'); flash('钢笔：点击落锚点，拖动拉手柄，点首锚点或 Enter 闭合，Esc 取消'); }}>钢笔 P</button>
+          <button className={tool === 'hand' ? 'on' : ''} title="抓手：拖动画布平移，双击工具轨复位" onClick={() => setTool('hand')}>抓手 H</button>
         </div>
         <div className="tool-group">
           <button className="btn icon" title="撤销 Ctrl+Z" disabled={hist.past === 0} onClick={undo}>↩</button>
@@ -524,15 +1072,35 @@ export default function App() {
         </div>
       </header>
 
-      <div className="workspace">
+      <div className={`workspace${moduleId === 'manual' ? ' with-rail' : ''}`}>
+        {moduleId === 'manual' && (
+          <nav className="tool-rail" aria-label="手工设计工具轨">
+            <button className={tool === 'select' ? 'rail-btn on' : 'rail-btn'} title="选择 V：点选/Shift 多选/拖框"
+              onClick={() => { setTool('select'); setPenDraft([]); }}>选择<span>V</span></button>
+            <button className={tool === 'pen' ? 'rail-btn on' : 'rail-btn'} title="钢笔 P：落锚点拖手柄，Enter 闭合"
+              onClick={() => { setTool('pen'); flash('钢笔：点击落锚点，拖动拉手柄，点首锚点或 Enter 闭合，Esc 取消'); }}>钢笔<span>P</span></button>
+            <button className="rail-btn" title="形状与组件库" onClick={() => setLeftTab('components')}>形状</button>
+            <button className="rail-btn" title="插入文字图层"
+              onClick={() => addLayer(makeLayer('text', { name: '文字', x: 262, y: 362, w: 500, h: 300, fillType: 'solid', c1: '#23201B' }))}>文字</button>
+            <button className={tool === 'hand' ? 'rail-btn on' : 'rail-btn'} title="抓手 H：拖动画布平移"
+              onClick={() => setTool('hand')}>抓手<span>H</span></button>
+            <button className="rail-btn" title="复位画布平移" onClick={() => setPan({ x: 0, y: 0 })}>复位</button>
+          </nav>
+        )}
         <aside className="panel left">
+          <div className="module-seg" role="tablist" aria-label="三大模块">
+            {MODULES.map((m) => (
+              <button key={m.id} role="tab" aria-selected={moduleId === m.id} title={m.hint}
+                className={moduleId === m.id ? 'on' : ''} onClick={() => switchModule(m.id)}>{m.label}</button>
+            ))}
+          </div>
           <nav className="tabs">
-            {([['auto', '自动生成'], ['templates', '模板'], ['components', '组件库'], ['layers', '图层'],
-              ['inspiration', '灵感库'], ['specs', '规范库'], ['showcase', '展示']] as [LeftTab, string][]).map(([id, label]) => (
+            {tabsOfModule(moduleId).map(({ id, label }) => (
               <button key={id} className={leftTab === id ? 'tab on' : 'tab'} onClick={() => setLeftTab(id)}>{label}</button>
             ))}
           </nav>
           <div className="panel-body">
+            {leftTab === 'recipes' && <RecipePanel flash={flash} hint={recipeHint} onUseLocal={() => setLeftTab('auto')} />}
             {leftTab === 'auto' && <AutoPanel onLoad={loadProject} flash={flash} />}
             {leftTab === 'templates' && (
               <>
@@ -619,13 +1187,53 @@ export default function App() {
                 </div>
               </>
             )}
+            {leftTab === 'components' && (
+              <section className="trace-panel" id="trace-panel">
+                <h3>草图描摹</h3>
+                <p className="hint">导入手绘草图 PNG/JPG（或直接拖到画布上），阈值二值化后提取轮廓成矢量路径。</p>
+                <label className="btn wide trace-import">
+                  导入草图图片
+                  <input type="file" accept="image/png,image/jpeg,image/webp" hidden
+                    onChange={(e) => { const f = e.target.files?.[0]; if (f) void loadTraceImage(f); e.target.value = ''; }} />
+                </label>
+                {traceImg && <>
+                  <div className="trace-preview">
+                    <img src={traceImg.url} alt={traceImg.name} />
+                    {traceResult && traceResult.length > 0 && (
+                      <svg viewBox={`0 0 ${traceImg.w} ${traceImg.h}`} preserveAspectRatio="xMidYMid meet">
+                        <path d={polygonsToD(traceResult, traceSmooth)} fill={traceColor} fillRule="evenodd" fillOpacity={0.55} />
+                      </svg>
+                    )}
+                  </div>
+                  <p className="hint">{traceImg.name} · {traceImg.w}×{traceImg.h} · 轮廓组 {traceResult?.length ?? 0}</p>
+                  <SliderField label="阈值" value={traceThreshold} min={20} max={245}
+                    onChange={setTraceThreshold} />
+                  <SliderField label="简化" value={traceSimplify} min={0.5} max={8} step={0.5}
+                    onChange={setTraceSimplify} format={(v) => v.toFixed(1)} />
+                  <label className="check-row">
+                    <input type="checkbox" checked={traceInvert} onChange={(e) => setTraceInvert(e.target.checked)} />
+                    反相（浅色线条/深色底）
+                  </label>
+                  <label className="check-row">
+                    <input type="checkbox" checked={traceSmooth} onChange={(e) => setTraceSmooth(e.target.checked)} />
+                    平滑成贝塞尔曲线
+                  </label>
+                  <ColorField label="填充色" value={traceColor} onChange={setTraceColor} />
+                  <button className="btn primary wide" onClick={applyTrace}>生成矢量路径</button>
+                </>}
+              </section>
+            )}
             {leftTab === 'layers' && (
               <>
-                <p className="hint">从上到下为顶层到顶层之下。</p>
+                <p className="hint">从上到下为顶层到顶层之下。Shift 点选多选，画布拖框也可多选。</p>
                 <div className="layer-list">
                   {[...project.layers].reverse().map((l) => (
-                    <div key={l.id} className={`layer-row${l.id === selectedId ? ' on' : ''}${l.visible ? '' : ' hidden-layer'}`}
-                      onClick={() => setSelectedId(l.id)}>
+                    <div key={l.id} className={`layer-row${selectedIds.includes(l.id) ? ' on' : ''}${l.visible ? '' : ' hidden-layer'}`}
+                      onClick={(e) => {
+                        if (e.shiftKey) setSelectedIds((ids) => (ids.includes(l.id) ? ids.filter((i) => i !== l.id) : [...ids, l.id]));
+                        else setSelectedId(l.id);
+                        setSelectedAnchor(null);
+                      }}>
                       <span className="layer-type">{l.type}</span>
                       <input className="layer-name" value={l.name} aria-label="图层名"
                         onClick={(e) => e.stopPropagation()}
@@ -650,25 +1258,35 @@ export default function App() {
               </>
             )}
             {leftTab === 'inspiration' && (
-              <InspirationPanel onApplyPalette={applyPaletteColors}
+              <InspirationPanel
+                onApplyPalette={(c1, c2) => { applyPaletteColors(c1, c2); goManual(); }}
                 onApplyStyle={(effectId, paletteIndex) => {
                   applyEffect(effectId, 'all');
                   if (paletteIndex !== undefined) applyPalette(paletteIndex, 'all');
+                  goManual();
                 }}
+                onGenerate={(title) => { setRecipeHint(title); setModuleId('ai'); setLeftTab('recipes'); }}
                 flash={flash} />
             )}
-            {leftTab === 'specs' && <SpecPanel onApplyPreset={applySpecPreset} flash={flash} />}
+            {leftTab === 'specs' && <SpecPanel onApplyPreset={(seed) => { applySpecPreset(seed); goManual(); }} flash={flash} />}
             {leftTab === 'showcase' && <ShowcasePanel project={project} flash={flash} />}
           </div>
         </aside>
 
         <main className="center" ref={centerRef}>
           <div className="canvas-scroll">
-            <div className={`board${project.bg.transparent && appearance !== 'dark' && appearance !== 'tinted' ? ' checker' : ''}`}
+            <div className={`board${project.bg.transparent && appearance !== 'dark' && appearance !== 'tinted' ? ' checker' : ''}${tool === 'pen' ? ' pen-mode' : ''}${tool === 'hand' ? ' hand-mode' : ''}`}
               ref={boardRef}
-              style={{ width: dims.w * scale, height: dims.h * scale }}
-              onPointerDown={() => setSelectedId(null)}
-              onPointerMove={onPointerMove} onPointerUp={onPointerUp}>
+              style={{ width: dims.w * scale, height: dims.h * scale, transform: `translate(${pan.x}px, ${pan.y}px)` }}
+              onPointerDown={onBoardPointerDown}
+              onPointerMove={onPointerMove} onPointerUp={onPointerUp}
+              onDoubleClick={() => { if (tool === 'pen' && penDraft.length >= 2) finishPen(penDraft.length >= 3); }}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                const f = e.dataTransfer.files?.[0];
+                if (f && f.type.startsWith('image/')) void loadTraceImage(f);
+              }}>
               <div className="board-svg" style={{ borderRadius: (project.mode === 'icon' ? project.bg.radius : 0) * scale }}
                 dangerouslySetInnerHTML={{ __html: svg }} />
               {gridMode !== 'off' && (
@@ -682,10 +1300,11 @@ export default function App() {
               )}
               {project.layers.filter((l) => l.visible).map((l) => (
                 <div key={l.id}
-                  className={`hit${l.id === selectedId ? ' selected' : ''}${l.locked ? ' locked' : ''}`}
+                  className={`hit${selectedIds.includes(l.id) ? ' selected' : ''}${l.locked ? ' locked' : ''}`}
                   style={{
                     left: l.x * scale, top: l.y * scale, width: l.w * scale, height: l.h * scale,
                     transform: `rotate(${l.rotation}deg)`,
+                    pointerEvents: tool !== 'select' ? 'none' : undefined,
                   }}
                   onPointerDown={(e) => onLayerPointerDown(e, l, 'move')}>
                   {l.id === selectedId && !l.locked && <>
@@ -696,6 +1315,71 @@ export default function App() {
                   </>}
                 </div>
               ))}
+              {marquee && (
+                <div className="marquee" style={{
+                  left: Math.min(marquee.x0, marquee.x1) * scale,
+                  top: Math.min(marquee.y0, marquee.y1) * scale,
+                  width: Math.abs(marquee.x1 - marquee.x0) * scale,
+                  height: Math.abs(marquee.y1 - marquee.y0) * scale,
+                }} />
+              )}
+              {(tool === 'pen' && penDraft.length > 0) && (
+                <svg className="edit-overlay" viewBox={`0 0 ${dims.w} ${dims.h}`}>
+                  <path d={anchorsToD(penDraft.map((a) => ({
+                    x: (a.x / dims.w) * 100, y: (a.y / dims.h) * 100,
+                    hIn: a.hIn ? [(a.hIn[0] / dims.w) * 100, (a.hIn[1] / dims.h) * 100] as [number, number] : null,
+                    hOut: a.hOut ? [(a.hOut[0] / dims.w) * 100, (a.hOut[1] / dims.h) * 100] as [number, number] : null,
+                  })), false)}
+                    transform={`scale(${dims.w / 100} ${dims.h / 100})`}
+                    fill="none" stroke="#0A84FF" strokeWidth={2 / scale} vectorEffect="non-scaling-stroke" />
+                  {penDraft.map((a, i) => (
+                    <g key={i}>
+                      {a.hOut && <line x1={a.x} y1={a.y} x2={a.x + a.hOut[0]} y2={a.y + a.hOut[1]} stroke="#0A84FF" strokeWidth={1 / scale} />}
+                      {a.hOut && <circle cx={a.x + a.hOut[0]} cy={a.y + a.hOut[1]} r={4 / scale} fill="#FFFFFF" stroke="#0A84FF" strokeWidth={1.5 / scale} />}
+                      {a.hIn && <circle cx={a.x + a.hIn[0]} cy={a.y + a.hIn[1]} r={4 / scale} fill="#FFFFFF" stroke="#0A84FF" strokeWidth={1.5 / scale} />}
+                      <rect x={a.x - 5 / scale} y={a.y - 5 / scale} width={10 / scale} height={10 / scale}
+                        fill={i === 0 ? '#0A84FF' : '#FFFFFF'} stroke="#0A84FF" strokeWidth={1.5 / scale} />
+                    </g>
+                  ))}
+                </svg>
+              )}
+              {tool === 'select' && selected?.type === 'path' && selected.pathAnchors && (
+                <svg className="edit-overlay anchor-overlay" viewBox={`0 0 ${dims.w} ${dims.h}`}>
+                  <path d={anchorsToD(selected.pathAnchors, !!selected.pathClosed)}
+                    transform={`translate(${selected.x + selected.w / 2} ${selected.y + selected.h / 2}) rotate(${selected.rotation}) scale(${selected.flipX ? -1 : 1} 1) translate(${-selected.w / 2} ${-selected.h / 2}) scale(${selected.w / 100} ${selected.h / 100})`}
+                    fill="none" stroke="#0A84FF" strokeWidth={6} strokeOpacity={0.25}
+                    style={{ pointerEvents: 'stroke', cursor: 'copy' }}
+                    onDoubleClick={(e) => {
+                      e.stopPropagation();
+                      insertAnchorAt(selected, boardPoint(e.clientX, e.clientY));
+                    }} />
+                  {selected.pathAnchors.map((a, i) => {
+                    const pt = localNormToBoard(selected, a.x, a.y);
+                    const hInPt = a.hIn ? localNormToBoard(selected, a.x + a.hIn[0], a.y + a.hIn[1]) : null;
+                    const hOutPt = a.hOut ? localNormToBoard(selected, a.x + a.hOut[0], a.y + a.hOut[1]) : null;
+                    const anchorDown = (kind: 'anchor' | 'hIn' | 'hOut') => (e: React.PointerEvent) => {
+                      e.stopPropagation();
+                      if (kind === 'anchor' && e.altKey) { toggleAnchorSmooth(selected, i); return; }
+                      setSelectedAnchor(i);
+                      anchorDragRef.current = { kind, index: i, snapshot: cloneProject(projectRef.current) };
+                      (e.target as Element).setPointerCapture(e.pointerId);
+                    };
+                    return (
+                      <g key={i}>
+                        {hInPt && <line x1={pt[0]} y1={pt[1]} x2={hInPt[0]} y2={hInPt[1]} stroke="#0A84FF" strokeWidth={1 / scale} />}
+                        {hOutPt && <line x1={pt[0]} y1={pt[1]} x2={hOutPt[0]} y2={hOutPt[1]} stroke="#0A84FF" strokeWidth={1 / scale} />}
+                        {hInPt && <circle cx={hInPt[0]} cy={hInPt[1]} r={5 / scale} className="handle-dot"
+                          onPointerDown={anchorDown('hIn')} onPointerMove={onPointerMove} onPointerUp={onPointerUp} />}
+                        {hOutPt && <circle cx={hOutPt[0]} cy={hOutPt[1]} r={5 / scale} className="handle-dot"
+                          onPointerDown={anchorDown('hOut')} onPointerMove={onPointerMove} onPointerUp={onPointerUp} />}
+                        <rect x={pt[0] - 6 / scale} y={pt[1] - 6 / scale} width={12 / scale} height={12 / scale}
+                          className={`anchor-dot${selectedAnchor === i ? ' on' : ''}`}
+                          onPointerDown={anchorDown('anchor')} onPointerMove={onPointerMove} onPointerUp={onPointerUp} />
+                      </g>
+                    );
+                  })}
+                </svg>
+              )}
             </div>
           </div>
           <div className="preview-strip">
@@ -749,7 +1433,70 @@ export default function App() {
             ))}
           </nav>
           <div className="panel-body">
-            {rightTab === 'props' && (selected ? (
+            {rightTab === 'props' && (
+              <section className="draw-panel">
+                <h3>绘制操作{selectedIds.length > 1 ? ` · 已选 ${selectedIds.length} 个图层` : selected ? ` · ${selected.name}` : ''}</h3>
+                <p className="hint">Shift 点选/拖框多选；钢笔 P 落锚点拖手柄；锚点 Alt+点击切换平滑/尖角，双击路径段加锚点，Delete 删锚点。</p>
+                <div className="draw-grid" title="布尔运算（差集=顶层主体减其余；挖负形时把挖洞形放主体下层）">
+                  {(Object.keys(BOOLEAN_LABELS) as BooleanOp[]).map((op) => (
+                    <button key={op} className="btn small" disabled={selectedIds.length < 2}
+                      onClick={() => runBoolean(op)}>{BOOLEAN_LABELS[op]}</button>
+                  ))}
+                </div>
+                <div className="draw-row">
+                  <button className="btn small" disabled={!selectedIds.length} onClick={runStrokeOutline}>描边转轮廓</button>
+                  <label className="offset-input">偏移
+                    <input type="number" value={offsetVal} step={4}
+                      onChange={(e) => setOffsetVal(Number(e.target.value) || 0)} />px
+                  </label>
+                  <button className="btn small" disabled={!selectedIds.length || offsetVal === 0}
+                    onClick={() => runOffset(offsetVal)}>应用偏移</button>
+                </div>
+                <p className="hint">偏移正数外扩、负数内缩（圆角连接）。</p>
+                <div className="draw-grid" title="对齐（多选相对选区，单选相对画板）">
+                  <button className="btn small" disabled={!selectedIds.length} onClick={() => runAlign('left', '左')}>左对齐</button>
+                  <button className="btn small" disabled={!selectedIds.length} onClick={() => runAlign('centerX', '水平居中')}>水平居中</button>
+                  <button className="btn small" disabled={!selectedIds.length} onClick={() => runAlign('right', '右')}>右对齐</button>
+                  <button className="btn small" disabled={!selectedIds.length} onClick={() => runAlign('top', '顶')}>顶对齐</button>
+                  <button className="btn small" disabled={!selectedIds.length} onClick={() => runAlign('middleY', '垂直居中')}>垂直居中</button>
+                  <button className="btn small" disabled={!selectedIds.length} onClick={() => runAlign('bottom', '底')}>底对齐</button>
+                </div>
+                <div className="draw-grid">
+                  <button className="btn small" disabled={selectedIds.length < 3} onClick={() => runDistribute('x')}>水平分布</button>
+                  <button className="btn small" disabled={selectedIds.length < 3} onClick={() => runDistribute('y')}>垂直分布</button>
+                  <button className="btn small" disabled={!selectedIds.length} onClick={() => runMirrorCopy('vertical')}>竖轴镜像复制</button>
+                  <button className="btn small" disabled={!selectedIds.length} onClick={() => runMirrorCopy('horizontal')}>横轴镜像复制</button>
+                </div>
+                <div className="draw-row">
+                  <label className="offset-input">圆角 r
+                    <input type="number" value={radiusVal} min={0} max={480} step={8}
+                      onChange={(e) => setRadiusVal(Number(e.target.value) || 0)} />
+                  </label>
+                  <button className="btn small" disabled={!selectedIds.length} onClick={() => runRadiusUnify('selected')}>统一选中</button>
+                  <button className="btn small" onClick={() => runRadiusUnify('all')}>统一全部</button>
+                </div>
+                {selectedIds.length > 1 && (
+                  <div className="draw-row">
+                    <button className="btn small" onClick={duplicateSelected}>复制所选</button>
+                    <button className="btn small danger" onClick={deleteSelected}>删除所选</button>
+                  </div>
+                )}
+              </section>
+            )}
+            {rightTab === 'props' && (selectedIds.length > 1 ? (
+              <section>
+                <h3>多选 {selectedIds.length} 个图层</h3>
+                <p className="hint">拖动画布上任一选中图层可整组移动；方向键微调、Ctrl+D 复制、Delete 删除均作用于整组。布尔/对齐/分布/镜像在上方绘制操作里。</p>
+                <div className="layer-list">
+                  {selectedLayers.map((l) => (
+                    <div key={l.id} className="layer-row on">
+                      <span className="layer-type">{l.type}</span>
+                      <span className="layer-name-static">{l.name}</span>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            ) : selected ? (
               <LayerProps layer={selected}
                 onPatch={(patch, coalesce) => patchLayer(selected.id, patch, coalesce)}
                 onDuplicate={() => duplicateLayer(selected.id)}

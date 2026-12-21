@@ -7,7 +7,14 @@ import { renderElement } from './elements.ts';
 
 export type LayerType =
   | 'rect' | 'circle' | 'blob' | 'spark' | 'ring' | 'pill' | 'triangle'
-  | 'heart' | 'leaf' | 'wave' | 'glyph' | 'text' | 'mascot' | 'svg' | 'element';
+  | 'heart' | 'leaf' | 'wave' | 'glyph' | 'text' | 'mascot' | 'svg' | 'element' | 'path';
+
+/** 钢笔锚点：0..100 归一化坐标（随图层盒缩放），手柄为相对锚点的偏移。 */
+export interface PathAnchor {
+  x: number; y: number;
+  hIn?: [number, number] | null;
+  hOut?: [number, number] | null;
+}
 
 export type FaceEyes = 'round' | 'happy' | 'wink' | 'sleepy' | 'star' | 'pill' | 'dot' | 'halflid' | 'brows';
 export type FaceMouth = 'smile' | 'open' | 'cat' | 'flat' | 'o';
@@ -43,6 +50,15 @@ export interface Layer {
   eyes?: FaceEyes; mouth?: FaceMouth; cheeks?: boolean;
   // raw svg (AI 载入)
   svgInner?: string;
+  // path 图层（钢笔/布尔/偏移/描摹结果）
+  pathAnchors?: PathAnchor[];
+  pathClosed?: boolean;
+  /** 多边形组（0..100 归一化，外环+洞，evenodd 渲染） */
+  pathPolygons?: [number, number][][][];
+  /** 描摹平滑：多边形转圆角贝塞尔渲染 */
+  pathSmooth?: boolean;
+  /** 无填充（开放路径） */
+  fillNone?: boolean;
 }
 
 export interface Bg {
@@ -223,7 +239,7 @@ function gradientDef(id: string, c1: string, c2: string, angle: number): string 
 }
 
 /** 单位路径（100×100），渲染时缩放至图层盒。 */
-const UNIT_PATHS: Partial<Record<LayerType, string>> = {
+export const UNIT_PATHS: Partial<Record<LayerType, string>> = {
   blob: 'M50 3 C74 1 95 20 97 45 C99 71 84 95 58 98 C33 101 7 88 3.5 62 C0 37 15 9 38 4.5 C42 3.7 46 3.1 50 3 Z',
   spark: 'M50 0 C56 32 68 44 100 50 C68 56 56 68 50 100 C44 68 32 56 0 50 C32 44 44 32 50 0 Z',
   heart: 'M50 90 C24 68 7 51 7 32 C7 17 18 7 31 7 C40 7 47 12 50 19 C53 12 60 7 69 7 C82 7 93 17 93 32 C93 51 76 68 50 90 Z',
@@ -274,11 +290,57 @@ function mascotSvg(l: Layer): string {
   return `<g transform="scale(${n(l.w / 100)} ${n(l.h / 100)})">${cheeks}${eyes}${mouth}</g>`;
 }
 
+/** 锚点 -> path d（0..100 坐标系）。 */
+export function anchorsToD(anchors: PathAnchor[], closed: boolean): string {
+  if (!anchors.length) return '';
+  const f = (v: number) => Math.round(v * 100) / 100;
+  let d = `M${f(anchors[0].x)} ${f(anchors[0].y)}`;
+  const count = closed ? anchors.length : anchors.length - 1;
+  for (let i = 0; i < count; i++) {
+    const a = anchors[i], b = anchors[(i + 1) % anchors.length];
+    if (a.hOut || b.hIn) {
+      const c1 = a.hOut ? [a.x + a.hOut[0], a.y + a.hOut[1]] : [a.x, a.y];
+      const c2 = b.hIn ? [b.x + b.hIn[0], b.y + b.hIn[1]] : [b.x, b.y];
+      d += ` C${f(c1[0])} ${f(c1[1])} ${f(c2[0])} ${f(c2[1])} ${f(b.x)} ${f(b.y)}`;
+    } else d += ` L${f(b.x)} ${f(b.y)}`;
+  }
+  return closed ? `${d} Z` : d;
+}
+
+/** 多边形组 -> path d；smooth 时用中点二次贝塞尔圆角化。 */
+export function polygonsToD(polys: [number, number][][][], smooth = false): string {
+  const f = (v: number) => Math.round(v * 100) / 100;
+  let d = '';
+  for (const poly of polys) for (const ring of poly) {
+    if (ring.length < 3) continue;
+    if (!smooth) {
+      d += `M${ring.map(([x, y]) => `${f(x)} ${f(y)}`).join(' L')} Z `;
+    } else {
+      const mid = (a: [number, number], b: [number, number]): [number, number] =>
+        [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      const m0 = mid(ring[ring.length - 1], ring[0]);
+      d += `M${f(m0[0])} ${f(m0[1])}`;
+      for (let i = 0; i < ring.length; i++) {
+        const p = ring[i], m = mid(p, ring[(i + 1) % ring.length]);
+        d += ` Q${f(p[0])} ${f(p[1])} ${f(m[0])} ${f(m[1])}`;
+      }
+      d += ' Z ';
+    }
+  }
+  return d.trim();
+}
+
+export function pathLayerD(l: Layer): string {
+  if (l.pathPolygons?.length) return polygonsToD(l.pathPolygons, l.pathSmooth);
+  if (l.pathAnchors?.length) return anchorsToD(l.pathAnchors, !!l.pathClosed);
+  return '';
+}
+
 export function serializeLayer(l: Layer, defs: string[], prefix = ''): string {
   if (!l.visible) return '';
   const gid = `${prefix}g-${l.id}`;
-  const paint = l.fillType === 'gradient' ? `url(#${gid})` : l.c1;
-  if (l.fillType === 'gradient') defs.push(gradientDef(gid, l.c1, l.c2, l.angle));
+  const paint = l.fillNone ? 'none' : l.fillType === 'gradient' ? `url(#${gid})` : l.c1;
+  if (!l.fillNone && l.fillType === 'gradient') defs.push(gradientDef(gid, l.c1, l.c2, l.angle));
   const stroke = l.strokeWidth > 0 ? ` stroke="${l.strokeColor}" stroke-width="${n(l.strokeWidth)}" stroke-linejoin="round"` : '';
   const cx = l.x + l.w / 2, cy = l.y + l.h / 2;
   const transform = `translate(${n(cx)} ${n(cy)}) rotate(${n(l.rotation)}) scale(${l.flipX ? -1 : 1} 1) translate(${n(-l.w / 2)} ${n(-l.h / 2)})`;
@@ -323,6 +385,14 @@ export function serializeLayer(l: Layer, defs: string[], prefix = ''): string {
       const inner = renderElement(l.elementId ?? 'spark', paint, l.strokeColor, l.c2);
       const sw = l.strokeWidth > 0 ? ` stroke="${l.strokeColor}" stroke-width="${n(l.strokeWidth * 100 / Math.max(l.w, 1))}"` : '';
       body = `<g transform="scale(${n(l.w / 100)} ${n(l.h / 100)})"${sw}>${inner}</g>`;
+      break;
+    }
+    case 'path': {
+      const d = pathLayerD(l);
+      const strokeAttrs = l.strokeWidth > 0
+        ? ` stroke="${l.strokeColor}" stroke-width="${n(l.strokeWidth)}" stroke-linejoin="round" stroke-linecap="round"` : '';
+      body = `<path d="${d}" transform="scale(${n(l.w / 100)} ${n(l.h / 100)})" fill="${paint}" fill-rule="evenodd"${strokeAttrs} vector-effect="non-scaling-stroke"/>`;
+      clipShape = `<path d="${d}" transform="scale(${n(l.w / 100)} ${n(l.h / 100)})"/>`;
       break;
     }
     case 'svg':

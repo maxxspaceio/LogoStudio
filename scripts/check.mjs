@@ -189,4 +189,94 @@ const html = buildShowcaseHtml(serializeProject(templates[0].project), 'Lumo');
 ok(html.includes('<canvas') && html.includes('prefers-reduced-motion') && html.includes('<svg'), '交互展示 HTML 含动态背景与内嵌 SVG');
 ok(recommendShowcase('科技 AI').length === 4, '展示背景推荐 4 种');
 
+console.log('== 绘制操作：布尔 / 偏移 / 描边转轮廓 ==');
+const { makeLayer, serializeProject: ser2 } = await import('../src/model.ts');
+const geo = await import('../src/geometry.ts');
+const rectA = makeLayer('rect', { x: 0, y: 0, w: 200, h: 200, radius: 0 });
+const rectB = makeLayer('rect', { x: 100, y: 100, w: 200, h: 200, radius: 0 });
+const area = (mp) => Math.round(geo.multiArea(mp));
+ok(area(geo.booleanLayers([rectA, rectB], 'union')) === 70000, '布尔联集面积 70000');
+ok(area(geo.booleanLayers([rectA, rectB], 'intersect')) === 10000, '布尔交集面积 10000');
+ok(area(geo.booleanLayers([rectA, rectB], 'subtract')) === 30000, '布尔差集（顶层减其余）面积 30000');
+ok(area(geo.booleanLayers([rectA, rectB], 'xor')) === 60000, '布尔异或面积 60000');
+const disc = makeLayer('circle', { x: 50, y: 50, w: 100, h: 100 });
+const holed = geo.booleanLayers([disc, rectA], 'subtract'); // 差集=顶层(主体)减其余(挖洞形在下)
+ok(holed.length === 1 && holed[0].length === 2, '形状相减挖负形：结果含洞环');
+ok(Math.abs(area(holed) - (40000 - Math.PI * 2500)) < 60, `负形面积 ≈ ${Math.round(40000 - Math.PI * 2500)}（实际 ${area(holed)}）`);
+const glyphLayer = makeLayer('glyph', { glyphId: 'camera', x: 0, y: 0, w: 480, h: 480, strokeWidth: 46 });
+ok(area(geo.booleanLayers([glyphLayer, makeLayer('circle', { x: 240, y: 240, w: 480, h: 480 })], 'union')) > 100000,
+  '描边图标可参与布尔');
+const elLayer = makeLayer('element', { elementId: 'hexagon', x: 0, y: 0, w: 480, h: 480 });
+ok(area(geo.booleanLayers([elLayer, rectA], 'union')) > 100000, '基础元素可参与布尔');
+let booleanErr = '';
+try { geo.booleanLayers([makeLayer('text', { text: 'A' }), rectA], 'union'); } catch (e) { booleanErr = e.message; }
+ok(booleanErr.includes('文字'), '文字图层布尔给出明确不支持提示');
+ok(area(geo.offsetLayer(rectA, 20)) > 40000 && area(geo.offsetLayer(rectA, 20)) < 60000, '路径偏移外扩 +20 面积增大');
+ok(area(geo.offsetLayer(rectA, -20)) === 25600, '路径偏移内缩 -20 面积 160²=25600');
+const stroked = makeLayer('rect', { x: 0, y: 0, w: 200, h: 200, radius: 0, strokeWidth: 20 });
+ok(Math.abs(area(geo.strokeToOutline(stroked)) - 16000) < 200, '描边转轮廓环带面积 ≈ 220²-180²=16000');
+const openPath = makeLayer('path', {
+  x: 0, y: 0, w: 200, h: 100, pathClosed: false, fillNone: true, strokeWidth: 20,
+  pathAnchors: [{ x: 0, y: 50 }, { x: 100, y: 50 }],
+});
+ok(Math.abs(area(geo.strokeToOutline(openPath)) - (200 * 20 + Math.PI * 100)) < 120,
+  '开放路径描边转轮廓（胶囊面积）');
+
+console.log('== 钢笔路径序列化 / 对齐分布镜像 ==');
+const penLayer = makeLayer('path', {
+  name: '钢笔', x: 100, y: 100, w: 400, h: 400, pathClosed: true,
+  pathAnchors: [
+    { x: 50, y: 0, hIn: [-20, 0], hOut: [20, 0] },
+    { x: 100, y: 60, hIn: [0, -20], hOut: [0, 20] },
+    { x: 20, y: 100 },
+  ],
+});
+const penProject = { version: 2, name: 'pen', mode: 'logo', bg: { transparent: true, fillType: 'solid', c1: '#FFFFFF', c2: '#FFFFFF', angle: 0, radius: 0 }, layers: [penLayer] };
+const penRoundTrip = validateProject(JSON.parse(JSON.stringify(penProject)));
+ok(penRoundTrip.layers[0].pathAnchors.length === 3 && penRoundTrip.layers[0].pathAnchors[0].hOut[0] === 20,
+  '钢笔锚点/手柄工程 JSON 往返');
+ok(ser2(penProject).includes('C') && ser2(penProject).includes('Z'), '钢笔路径 SVG 含贝塞尔与闭合');
+ok(area(geo.layerOutline(penLayer)) > 40000, '钢笔闭合路径轮廓面积合理');
+const alignInput = [
+  makeLayer('rect', { x: 10, y: 0, w: 100, h: 50 }),
+  makeLayer('rect', { x: 300, y: 80, w: 200, h: 50 }),
+];
+const aligned = geo.alignLayers(alignInput, 'right', { w: 1024, h: 1024 });
+ok(aligned.get(alignInput[0].id).x === 400 && aligned.get(alignInput[1].id).x === 300, '多选右对齐相对选区包围盒');
+const singleAligned = geo.alignLayers([alignInput[0]], 'centerX', { w: 1024, h: 1024 });
+ok(singleAligned.get(alignInput[0].id).x === 462, '单选水平居中相对画板');
+const distInput = [0, 150, 500].map((x) => makeLayer('rect', { x, y: 0, w: 100, h: 50 }));
+const distributed = geo.distributeLayers(distInput, 'x');
+ok(distributed.get(distInput[1].id).x === 250, '水平等距分布中间层 x=250（间隙相等）');
+const mirrored = geo.mirrorGeometry(makeLayer('rect', { x: 100, y: 50, w: 200, h: 100, flipX: false }), 'vertical', 512);
+ok(mirrored.x === 724 && mirrored.flipX === true, '竖轴镜像复制位置与翻转');
+
+console.log('== 草图描摹（合成位图） ==');
+const TW = 100, TH = 100;
+const lum = new Uint8ClampedArray(TW * TH).fill(255);
+for (let y = 0; y < TH; y++) for (let x = 0; x < TW; x++) {
+  if (Math.hypot(x - 30, y - 30) < 20) lum[y * TW + x] = 0;
+  if (x > 60 && x < 90 && y > 60 && y < 90) lum[y * TW + x] = 0;
+  if (Math.hypot(x - 30, y - 30) < 8) lum[y * TW + x] = 255;
+}
+const traced = geo.traceBitmap(TW, TH, lum, { threshold: 128, invert: false, simplify: 1 });
+ok(traced.length === 2, `描摹轮廓组 ${traced.length} = 2（圆环+方块）`);
+ok(traced.some((p) => p.length === 2), '描摹识别出洞（圆环内孔）');
+ok(Math.abs(area(traced) - (Math.PI * 400 - Math.PI * 64 + 841)) < 90,
+  `描摹面积 ≈ ${Math.round(Math.PI * 336 + 841)}（实际 ${area(traced)}）`);
+const tracedInv = geo.traceBitmap(TW, TH, lum, { threshold: 128, invert: true, simplify: 1 });
+ok(tracedInv.length >= 1, '描摹反相模式可运行');
+
+console.log('== 三大模块与生成配方 ==');
+const mods = await import('../src/modules.ts');
+const { RECIPES } = await import('../src/recipes.ts');
+ok(mods.MODULES.length === 3 && mods.MODULES.map((m) => m.label).join('/') === '手工设计/AI 生成/灵感库', '三大模块：手工设计/AI 生成/灵感库');
+ok(mods.moduleOfTab('layers') === 'manual' && mods.moduleOfTab('components') === 'manual', '手工模块含组件库/图层');
+ok(mods.moduleOfTab('recipes') === 'ai' && mods.moduleOfTab('auto') === 'ai', 'AI 模块含生成配方/自动生成');
+ok(mods.moduleOfTab('templates') === 'inspiration' && mods.moduleOfTab('specs') === 'inspiration' && mods.moduleOfTab('showcase') === 'inspiration', '灵感模块含模板/规范/展示');
+ok(mods.MODULES.every((m) => m.tabs.some((t) => t.id === m.defaultTab)), '每模块默认页签合法（切模块状态保留靠 state 不卸载）');
+ok(RECIPES.length === 8, `生成配方 ${RECIPES.length} 张（轻拟物/Cute3D/陶瓷/动物IP/ip-as-logo/qiaomu/歸藏/Kubai）`);
+ok(RECIPES.every((r) => r.scene && r.steps.length >= 3 && r.prompt.includes('{') && r.local && r.external),
+  '每张配方含适用场景/流程/提示词模板/本地与外部标注');
+
 console.log(`\n全部通过：${passed} 项断言`);
