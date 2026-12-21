@@ -1,4 +1,4 @@
-# LogoStudio v0.3.2
+# 解构坊 LogoStudio v0.3.2
 
 桌面端 Logo / App 图标设计工具（Tauri 2 + React 19 + TypeScript）。
 主色绯红 #D92D20；设计系统见根目录 DESIGN.md（Maxx 设计标准 v1.0）。
@@ -94,4 +94,4 @@ npm run tauri build  # 打包安装包（Windows 需 WebView2 + MSVC）
 - 安装包未签名，Windows SmartScreen/浏览器可能拦截低信誉下载。
 - Windows 真机、Xcode/Android Studio 实际导入、ICO 在 Windows 的显示未实测。
 - AI 生成需自备 API Key，真实请求未实测；本地自动生成与提示词生成离线可用。
-- 产品名 LogoStudio，Logo 为双画板贝塞尔版，主色 #D92D20。
+- 产品名 解构坊 LogoStudio（解构 = 把 Logo 拆回几何零件再重组，坊 = Studio），Logo 为双画板贝塞尔版，主色 #D92D20。
