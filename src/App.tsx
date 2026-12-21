@@ -460,7 +460,7 @@ export default function App() {
           <span className="brand-mark" aria-hidden>
             <svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 2 C13.4 8.6 15.4 10.6 22 12 C15.4 13.4 13.4 15.4 12 22 C10.6 15.4 8.6 13.4 2 12 C8.6 10.6 10.6 8.6 12 2 Z" fill="#65A30D" /></svg>
           </span>
-          <div><strong>图标设计器 Icon Studio</strong><small>暂定名 · v0.2.0</small></div>
+          <div><strong>LogoStudio</strong><small>v0.2.0</small></div>
         </div>
         <input className="project-name" value={project.name} aria-label="工程名"
           onChange={(e) => mutate((p) => { p.name = e.target.value; }, 'rename-project')} />

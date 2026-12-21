@@ -9,7 +9,7 @@
         "height": 900,
         "minHeight": 700,
         "minWidth": 1100,
-        "title": "图标设计器 Icon Studio（暂定名）",
+        "title": "LogoStudio",
         "width": 1440
       }
     ]
@@ -27,7 +27,7 @@
     ],
     "targets": "all"
   },
-  "identifier": "io.maxxspace.icon-generator",
-  "productName": "Icon Generator Client",
+  "identifier": "io.maxxspace.logostudio",
+  "productName": "LogoStudio",
   "version": "0.2.0"
 }

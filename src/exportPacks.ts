@@ -49,7 +49,7 @@ export function iosContentsJson(): string {
   const images: IosIconEntry[] = IOS_ICON_SIZES.map((s) => ({
     size: s.size, idiom: s.idiom, filename: `icon-${s.px}.png`, scale: s.scale,
   }));
-  return JSON.stringify({ images, info: { version: 1, author: 'Icon Studio' } }, null, 2);
+  return JSON.stringify({ images, info: { version: 1, author: 'LogoStudio' } }, null, 2);
 }
 
 export const MACOS_ICONSET: { px: number; filename: string }[] = [

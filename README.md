@@ -1,4 +1,4 @@
-# 图标设计器 Icon Studio（暂定名）v0.2.0
+# LogoStudiov0.2.0
 
 桌面端 Logo / App 图标设计工具（Tauri 2 + React 19 + TypeScript）。
 产品名未定（「标屿 MarkIsle」为候选，未确认），界面标题为暂定名。
@@ -46,10 +46,10 @@ npm run tauri build  # 打包安装包（Windows 需 WebView2 + MSVC）
 
 ## CI
 `.github/workflows/windows.yml`：push main / 手动触发 → 前端检查（build+lint+check）
-+ windows-latest 构建 NSIS 安装包并上传 artifact `IconStudio-windows-nsis`。
++ windows-latest 构建 NSIS 安装包并上传 artifact `LogoStudio-windows-nsis`。
 
 ## 已知限制
 - 安装包未签名，Windows SmartScreen/浏览器可能拦截低信誉下载。
 - Windows 真机、Xcode/Android Studio 实际导入、ICO 在 Windows 的显示未实测。
 - AI 生成需自备 API Key，真实请求未实测；本地自动生成与提示词生成离线可用。
-- 产品名与 Logo 未定，仓库名 IconStudio 为暂定。
+- 产品名 LogoStudio，Logo 为双画板贝塞尔版，主色 #D92D20。
