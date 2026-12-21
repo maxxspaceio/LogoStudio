@@ -1,4 +1,4 @@
-# 解构坊 LogoStudio v0.3.3
+# 解构坊 LogoStudio v0.3.4
 
 桌面端 Logo / App 图标设计工具（Tauri 2 + React 19 + TypeScript）。
 主色绯红 #D92D20；设计系统见根目录 DESIGN.md（Maxx 设计标准 v1.0）。
@@ -81,7 +81,7 @@ npm install
 npm run dev          # 网页预览
 npm run build        # 前端构建
 npm run lint         # oxlint
-npm run check        # sanity 检查（144 项，v0.3.3）（计数/序列化/ICO/ZIP/生成确定性/规范预设等）
+npm run check        # sanity 检查（165 项，v0.3.4）（计数/序列化/ICO/ZIP/生成确定性/规范预设等）
 npm run tauri dev    # 桌面开发（需 Rust 工具链）
 npm run tauri build  # 打包安装包（Windows 需 WebView2 + MSVC）
 ```

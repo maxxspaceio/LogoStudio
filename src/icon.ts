@@ -125,7 +125,7 @@ function styleLayers(o: EditOptions, c1: string, c2: string): { behind: string; 
 
 /** 通用生成：名称 + 功能 -> 3 个 logo 方案（纯 SVG 代码）。 */
 export function buildLogo(concept: ConceptId, name: string, func: string, o: EditOptions, seed = 0, size = 1024): string {
-  const pal = palettes[(o.palette + seed) % palettes.length];
+  const pal = palettes[((Math.round(o.palette + seed) % palettes.length) + palettes.length) % palettes.length];
   const c1 = seed === 0 ? o.c1 : pal.c1;
   const c2 = seed === 0 ? o.c2 : pal.c2;
   const ink = o.bg === 'none' ? c2 : pal.ink;
@@ -162,8 +162,12 @@ export function svgToPng(svg: string, size: number): Promise<Blob> {
     const img = new Image();
     img.onload = () => {
       const canvas = document.createElement('canvas');
-      canvas.width = canvas.height = size;
-      canvas.getContext('2d')!.drawImage(img, 0, 0, size, size);
+      const vb = /viewBox\s*=\s*"[\d.\s,-]+?\s([\d.]+)\s([\d.]+)"/.exec(svg);
+      const iw = vb ? parseFloat(vb[1]) : img.naturalWidth || size;
+      const ih = vb ? parseFloat(vb[2]) : img.naturalHeight || size;
+      canvas.width = Math.max(1, Math.round(size));
+      canvas.height = Math.max(1, Math.round(size * (ih / Math.max(1, iw))));
+      canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
       canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('PNG 导出失败'))), 'image/png');
     };
     img.onerror = reject;
@@ -176,6 +180,7 @@ export async function pngToIco(png: Blob, size = 256): Promise<Blob> {
   const header = new DataView(new ArrayBuffer(22));
   header.setUint16(2, 1, true);
   header.setUint16(4, 1, true);
+  size = Math.round(Math.min(256, Math.max(1, Number.isFinite(size) ? size : 256)));
   header.setUint8(6, size >= 256 ? 0 : size);
   header.setUint8(7, size >= 256 ? 0 : size);
   header.setUint16(10, 1, true);

@@ -91,7 +91,16 @@ export default function App() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [guidelinesPreview, setGuidelinesPreview] = useState(false);
   const [snapshots, setSnapshots] = useState<{ id: string; name: string; at: number; project: Project }[]>(() => {
-    try { return JSON.parse(localStorage.getItem('logostudio-snapshots') ?? '[]'); } catch { return []; }
+    try {
+      const raw = JSON.parse(localStorage.getItem('logostudio-snapshots') ?? '[]') as unknown;
+      if (!Array.isArray(raw)) return [];
+      return raw.flatMap((x) => {
+        if (!x || typeof x !== 'object') return [];
+        const snap = x as { id?: unknown; name?: unknown; at?: unknown; project?: unknown };
+        const project = validateProject(snap.project);
+        return project ? [{ id: String(snap.id ?? `snap-${Math.random()}`), name: String(snap.name ?? '快照'), at: Number(snap.at) || 0, project }] : [];
+      });
+    } catch { return []; }
   });
   const styleClipboardRef = useRef<Partial<Layer> | null>(null);
   const lastTransformRef = useRef<{ dx: number; dy: number; drot: number }>({ dx: 36, dy: 36, drot: 0 });
@@ -226,9 +235,19 @@ export default function App() {
     projectRef.current = next; setProject(next); setHist({ past: pastRef.current.length, future: futureRef.current.length });
   };
 
+  const saveWarnedRef = useRef(false);
   useEffect(() => {
     const t = setTimeout(() => {
-      try { localStorage.setItem(LS_PROJECT, JSON.stringify(project)); } catch { /* ignore */ }
+      try {
+        localStorage.setItem(LS_PROJECT, JSON.stringify(project));
+        saveWarnedRef.current = false;
+      } catch {
+        if (!saveWarnedRef.current) {
+          saveWarnedRef.current = true;
+          setMsg('自动保存失败：本地存储已满（大图图层占空间），请导出工程 JSON 备份');
+          setTimeout(() => setMsg(''), 6000);
+        }
+      }
     }, 400);
     return () => clearTimeout(t);
   }, [project]);
@@ -1007,6 +1026,7 @@ export default function App() {
     flash(`已从${source}导入 ${layers.length} 个可编辑图层`);
   };
   const placeImageFile = (file: File) => {
+    if (file.size > 4 * 1024 * 1024) { flash('图片超过 4MB，未置入（自动保存容量保护；可先压缩或用描摹）'); return; }
     const reader = new FileReader();
     reader.onload = () => {
       const layer = makeLayer('image', {
@@ -1051,13 +1071,16 @@ export default function App() {
     const name = `${project.name} · ${new Date().toLocaleTimeString('zh-CN', { hour12: false })}`;
     const next = [{ id: `snap-${nowMs()}`, name, at: nowMs(), project: cloneProject(project) }, ...snapshots].slice(0, 12);
     setSnapshots(next);
-    try { localStorage.setItem('logostudio-snapshots', JSON.stringify(next)); } catch { /* ignore */ }
+    try { localStorage.setItem('logostudio-snapshots', JSON.stringify(next)); }
+    catch { flash('快照已保存到当前会话，但本地存储已满，刷新后可能丢失'); return; }
     flash(`版本快照已保存：${name}`);
   };
   const restoreSnapshot = (id: string) => {
     const snap = snapshots.find((x) => x.id === id);
     if (!snap) return;
-    apply(cloneProject(snap.project));
+    const clean = validateProject(snap.project);
+    if (!clean) { flash('快照数据损坏，无法恢复'); return; }
+    apply(clean);
     setSelectedIds([]);
     flash(`已恢复快照「${snap.name}」（可撤销）`);
   };
@@ -1529,7 +1552,7 @@ export default function App() {
           <span className="brand-mark" aria-hidden>
             <svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 2 C13.4 8.6 15.4 10.6 22 12 C15.4 13.4 13.4 15.4 12 22 C10.6 15.4 8.6 13.4 2 12 C8.6 10.6 10.6 8.6 12 2 Z" fill="#D92D20" /></svg>
           </span>
-          <div><strong>解构坊 LogoStudio</strong><small>v0.3.3</small></div>
+          <div><strong>解构坊 LogoStudio</strong><small>v0.3.4</small></div>
         </div>
         <input className="project-name" value={project.name} aria-label="工程名"
           onChange={(e) => mutate((p) => { p.name = e.target.value; }, 'rename-project')} />

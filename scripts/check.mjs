@@ -17,9 +17,9 @@ const { templates } = await import('../src/templates.ts');
 const { glyphs } = await import('../src/glyphs.ts');
 const { elements } = await import('../src/elements.ts');
 const { generateConcepts, replaceConcept, combineConcepts, buildImagePrompt } = await import('../src/generator.ts');
+const { runChecks, semanticColors } = await import('../src/checks.ts');
 const { inspirationSeeds, filterInspiration } = await import('../src/inspiration.ts');
 const { designSystems } = await import('../src/designSystems.ts');
-const { runChecks, semanticColors } = await import('../src/checks.ts');
 const { ipDirections, generateIpConcepts, buildIpPrompt, IP_SPECIES } = await import('../src/ipMascot.ts');
 const { webManifest, iosContentsJson, choicesMd, IOS_ICON_SIZES } = await import('../src/exportPacks.ts');
 const { showcaseBgs, buildShowcaseHtml, recommendShowcase } = await import('../src/showcase.ts');
@@ -440,5 +440,84 @@ const emptyGen = generateConcepts({ name: '', industry: '', concepts: [], styles
 ok(emptyGen.length === 12, '自动生成空输入不崩溃');
 const snapRoundTrip = validateProject(JSON.parse(JSON.stringify({ ...guideProject, swatches: [{ id: 's1', name: '红', color: '#D92D20' }] })));
 ok(snapRoundTrip.swatches?.[0]?.color === '#D92D20', '全局色板工程往返（快照同路径）');
+
+
+console.log('== 逻辑审计补修回归（B1-B11）==');
+const evil = validateProject({ version: 2, name: 'x', mode: 'logo',
+  bg: { fillType: 'solid', c1: 'red"/><script>alert(1)</script>', c2: '#fff', angle: 'x', radius: 'x' },
+  layers: [
+    { id: 'dup', type: 'rect', x: 0, y: 0, w: 'wide', h: -5, c1: 'red"/><script>alert(1)</script>', gradientStops: [null, { offset: 2, color: '#f00' }] },
+    { id: 'dup', type: 'image', x: 0, y: 0, w: 100, h: 100, imageDataUrl: 'x" onerror="alert(2)' },
+    { id: 's1', type: 'svg', x: 0, y: 0, w: 100, h: 100, svgInner: '<script>alert(3)</script><circle r="5" onload=alert(4)/>' },
+    { id: 'p1', type: 'path', x: 0, y: 0, w: 100, h: 100, pathPolygons: [[null]], pathAnchors: [null, null], cornerRadii: 'x' },
+  ] });
+const evilSvg = ser2(evil);
+ok(!evilSvg.includes('<script') && !evilSvg.includes('onerror') && !evilSvg.includes('onload') && !evilSvg.includes('NaN'),
+  'B1 恶意/畸形工程清洗后序列化无注入无 NaN 不崩溃');
+ok(new Set(evil.layers.map((l) => l.id)).size === evil.layers.length, 'B1 重复图层 id 去重');
+let elementFails = 0;
+for (const e of elements) {
+  try {
+    const a = geo.multiArea(geo.layerOutline(makeLayer('element', { elementId: e.id, x: 0, y: 0, w: 100, h: 100 })));
+    if (!(a > 0 && a <= 11000)) elementFails++;
+  } catch { elementFails++; }
+}
+ok(elementFails === 0, 'B2 全部 92 元素可提取轮廓且面积在盒内（含组级继承/clip）');
+const { generateLogoVariants, parseSvgToLayers, hexToRgb, colorReadout, rgbToHex, rgbToCmyk, swatchesToAse, swatchesToGpl } =
+  await import('../src/essentials.ts');
+const variantBoundsOk = generateLogoVariants(templates[0].project)
+  .filter((v) => ['horizontal', 'vertical'].includes(v.id))
+  .every((v) => { const b = v.id === 'horizontal' ? [1600, 600] : [1024, 1280];
+    return v.project.layers.filter((l) => l.visible).every((l) => l.x >= -1 && l.y >= -1 && l.x + l.w <= b[0] + 1 && l.y + l.h <= b[1] + 1); });
+ok(variantBoundsOk, 'B3 横/竖版变体 refit 不裁切');
+const importedLayers = parseSvgToLayers('<svg viewBox="0 0 100 100"><g transform="translate(50 0) scale(2)"><rect x="0" y="0" width="10" height="10" fill="#f00"/></g><text x="10" y="20">A &amp; &lt;B&gt;</text></svg>');
+ok(importedLayers[0].x === 512 && imported[0].c1 === '#FF0000' && importedLayers[1].text === 'A & <B>',
+  'B6 SVG 导入嵌套 g transform/三位色/实体解码');
+ok(parseSvgToLayers('<svg viewBox="0 0 0 0"><rect width="10" height="10"/></svg>')[0].w <= 1024,
+  'B6 viewBox 0 不飞出画板');
+ok(hexToRgb('#F00').r === 255 && colorReadout('#F00').includes('RGB 255 0 0')
+  && rgbToHex({ r: NaN, g: 255, b: 0 }) === '#00FF00'
+  && Object.values(rgbToCmyk({ r: 300, g: -10, b: NaN })).every(Number.isFinite),
+  'B7 颜色解析 3 位/NaN 钳制');
+const { contrastRatio } = await import('../src/model.ts');
+ok(Math.round(contrastRatio('#FFF', '#000')) === 21, 'B7 对比度 3 位色正确（21:1）');
+const zipCn = buildZip([{ name: '品牌/icon-中文.png', data: new Uint8Array([1, 2, 3]) }]);
+ok(zipCn[6] === 0x00 && zipCn[7] === 0x08, 'B8 ZIP UTF-8 flag 已设置');
+let icoErr = false;
+try { buildIco([{ size: 0, png: new Uint8Array([1]) }]); } catch { icoErr = true; }
+ok(icoErr && buildIco([{ size: 16.5, png: new Uint8Array([1]) }, { size: 32, png: new Uint8Array([1]) }])[4] === 1,
+  'B8 ICO 非法尺寸过滤/空抛错');
+const aseEmoji = swatchesToAse([{ id: '1', name: '🎨红', color: '#FF0000' }]);
+ok(new DataView(aseEmoji.buffer).getUint32(14) === aseEmoji.length - 18, 'B8 ASE emoji 名块长正确');
+ok(!swatchesToGpl([{ id: '1', name: 'a\n255 0 0 fake', color: '#FF0000' }]).includes('\n255 0 0 fake'),
+  'B8 GPL 色板名换行注入已清洗');
+ok(!buildShowcaseHtml('<svg></svg>', '</title><script>alert(1)</script>').includes('<script>alert'),
+  'B9 展示 HTML 项目名转义');
+ok(!sanitizeSvg('<svg><circle r="5" onload=alert(1) style="fill:url(javascript:alert(2))"/></svg>').includes('onload')
+  && !sanitizeSvg('<svg><circle r="5" style="fill:url(javascript:alert(2))"/></svg>').includes('javascript:'),
+  'B9 AI SVG 无引号事件/style 清洗');
+ok(geo.parseSvgPath('M10 10 L').length === 0 && geo.parseSvgPath('hello').length === 0
+  && geo.parseSvgPath('M0 0 A5 5 0 0110 10')[0].pts.length > 2,
+  'B10 路径解析畸形不产 NaN/紧凑弧 flag');
+let offsetErr = '';
+try { geo.offsetMulti([[[[0,0],[10,0],[10,10],[0,10]]]], NaN); } catch (e) { offsetErr = e.message; }
+ok(offsetErr.includes('有效数字'), 'B10 偏移 NaN 抛 OutlineError');
+const nanProject = { ...templates[0].project, layers: [makeLayer('rect', { x: NaN, y: 0, w: 100, h: 100 })] };
+ok(runChecks(nanProject).some((c) => c.id === 'geometry-valid' && c.status === 'warn')
+  && runChecks({ ...templates[0].project, layers: [] }).some((c) => c.status === 'warn'),
+  'B11 NaN 坐标/空工程验收不假通过');
+const gradProject = { ...templates[0].project, bg: { ...templates[0].project.bg, transparent: true },
+  layers: [makeLayer('rect', { fillType: 'gradient', c1: '#f00', c2: '#00f', gradientStops: [{ offset: 0, color: '#0f0' }] })] };
+ok(semanticColors(gradProject).length === 3, 'B7/B11 语义色含渐变色标与 3 位色');
+const { harmonize, initialOf: genInitial, replaceConcept: replaceConcept2 } = await import('../src/generator.ts');
+ok(harmonize('#F00').primary.startsWith('#F') && harmonize('#808080').primary === '#808080'
+  && genInitial('🎨Art') === '🎨'
+  && replaceConcept2({ name: 'Lumo', industry: '', concepts: [], styles: [], primary: '#2563EB', mode: 'logo', seed: 1 }, 25, 1).id === 'option-02',
+  'B7/B10 harmonize 三位色/灰色保持/emoji 首字/槽位取模');
+const { headSnippet, MACOS_ICONSET } = await import('../src/exportPacks.ts');
+ok(headSnippet().includes('favicon') && MACOS_ICONSET.length >= 10, '导出覆盖补齐 headSnippet/MACOS_ICONSET');
+ok(typeof geo.multiToLayerGeometry === 'function'
+  && geo.multiToLayerGeometry([[[[0,0],[100,0],[100,100],[0,100]]]]).w === 100,
+  '布尔落层 multiToLayerGeometry');
 
 console.log(`\n全部通过：${passed} 项断言`);

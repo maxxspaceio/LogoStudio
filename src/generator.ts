@@ -87,9 +87,10 @@ export function mulberry32(seed: number) {
 
 /* 颜色和谐：主色 → 深/浅/互补/类比 */
 function hexToHsl(hex: string): [number, number, number] {
-  const m = /^#([0-9a-fA-F]{6})$/.exec(hex);
-  if (!m) return [210, 70, 50];
-  const v = parseInt(m[1], 16);
+  let digits = hex.trim().replace(/^#/, '');
+  if (/^[0-9a-fA-F]{3,4}$/.test(digits)) digits = digits.split('').map((c) => c + c).join('');
+  if (!/^[0-9a-fA-F]{6,8}$/.test(digits)) return [210, 70, 50];
+  const v = parseInt(digits.slice(0, 6), 16);
   const r = ((v >> 16) & 255) / 255, g = ((v >> 8) & 255) / 255, b = (v & 255) / 255;
   const max = Math.max(r, g, b), min = Math.min(r, g, b);
   const l = (max + min) / 2;
@@ -113,7 +114,7 @@ function hslToHex(h: number, s: number, l: number): string {
 export interface Harmony { primary: string; deep: string; light: string; soft: string; accent: string; ink: string }
 export function harmonize(primary: string, hueShift = 0): Harmony {
   const [h, s, l] = hexToHsl(primary);
-  const sat = Math.max(38, Math.min(88, s));
+  const sat = s < 8 ? s : Math.max(38, Math.min(88, s)); // 灰色保持灰，不强行上色
   return {
     primary: hslToHex(h + hueShift, sat, Math.max(38, Math.min(60, l))),
     deep: hslToHex(h + hueShift, sat, 24),
@@ -129,7 +130,7 @@ export function initialOf(name: string): string {
   if (!t) return 'A';
   const latin = t.match(/[A-Za-z]/);
   if (latin && t.charCodeAt(0) < 128) return latin[0].toUpperCase();
-  return t[0];
+  return [...t][0] ?? 'A';
 }
 
 const L = (type: Layer['type'], name: string, x: number, y: number, w: number, h: number, patch: Partial<Layer> = {}) =>
@@ -452,9 +453,10 @@ export function buildImagePrompt(input: {
 
 /** 换一个：只重生成某个候选槽位（新种子偏移，模式不同）。 */
 export function replaceConcept(input: GenInput, index: number, salt: number): Concept {
+  const slot = ((Math.round(index) % 12) + 12) % 12;
   const batch = generateConcepts({ ...input, seed: input.seed + salt * 7919 }, 12);
-  const picked = batch[index % batch.length];
-  return { ...picked, id: `option-${String(index + 1).padStart(2, '0')}` };
+  const picked = batch[slot % batch.length];
+  return { ...picked, id: `option-${String(slot + 1).padStart(2, '0')}` };
 }
 
 /** 组合：把 B 的配色应用到 A（保留 A 的符号与布局）。 */

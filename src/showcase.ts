@@ -40,7 +40,9 @@ export function recommendShowcase(industry: string): string[] {
 }
 
 /** 交互式展示 HTML（单文件）：内嵌 SVG logo + 12 背景切换 + canvas 动态背景。 */
+const escHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 export function buildShowcaseHtml(logoSvg: string, name: string): string {
+  name = escHtml(name);
   const bgs = showcaseBgs.map((b) => ({ id: b.id, name: b.name, css: b.css, text: b.textColor }));
   return `<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

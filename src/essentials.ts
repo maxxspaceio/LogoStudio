@@ -5,7 +5,7 @@
  * 本应用不提供近似色号冒充；EPS 不导出（用 SVG/PDF 代替）。
  */
 import {
-  artboardOf, cloneProject, makeLayer, serializeProject, uid,
+  artboardOf, cloneProject, makeLayer, normalizeHex, serializeProject, uid,
   type Layer, type Project, type Swatch,
 } from './model.ts';
 import { layerOutline, OutlineError } from './geometry.ts';
@@ -14,16 +14,15 @@ import { constructionViewSvg, defaultSheet, guidesSvg, monoProject, PAPER } from
 /* ---------------- 颜色换算 ---------------- */
 export interface Rgb { r: number; g: number; b: number }
 export const hexToRgb = (hex: string): Rgb => {
-  const m = /^#?([0-9a-fA-F]{6})$/.exec(hex.trim());
-  if (!m) return { r: 0, g: 0, b: 0 };
-  const v = parseInt(m[1], 16);
+  const v = parseInt(normalizeHex(hex).slice(1), 16);
   return { r: (v >> 16) & 255, g: (v >> 8) & 255, b: v & 255 };
 };
 export const rgbToHex = ({ r, g, b }: Rgb): string =>
-  `#${[r, g, b].map((c) => Math.round(Math.min(255, Math.max(0, c))).toString(16).padStart(2, '0')).join('').toUpperCase()}`;
+  `#${[r, g, b].map((c) => Math.round(Math.min(255, Math.max(0, Number.isFinite(c) ? c : 0))).toString(16).padStart(2, '0')).join('').toUpperCase()}`;
 /** CMYK 近似换算（无 ICC profile，印刷前需打样校色）。 */
 export function rgbToCmyk({ r, g, b }: Rgb): { c: number; m: number; y: number; k: number } {
-  const [rr, gg, bb] = [r / 255, g / 255, b / 255];
+  const clamp255 = (v: number) => Math.min(255, Math.max(0, Number.isFinite(v) ? v : 0));
+  const [rr, gg, bb] = [clamp255(r) / 255, clamp255(g) / 255, clamp255(b) / 255];
   const k = 1 - Math.max(rr, gg, bb);
   if (k >= 0.999) return { c: 0, m: 0, y: 0, k: 100 };
   return {
@@ -36,7 +35,7 @@ export function rgbToCmyk({ r, g, b }: Rgb): { c: number; m: number; y: number; 
 export const colorReadout = (hex: string): string => {
   const rgb = hexToRgb(hex);
   const cmyk = rgbToCmyk(rgb);
-  return `${hex.toUpperCase()} · RGB ${rgb.r} ${rgb.g} ${rgb.b} · CMYK ${cmyk.c} ${cmyk.m} ${cmyk.y} ${cmyk.k}（近似）`;
+  return `${normalizeHex(hex)} · RGB ${rgb.r} ${rgb.g} ${rgb.b} · CMYK ${cmyk.c} ${cmyk.m} ${cmyk.y} ${cmyk.k}（近似）`;
 };
 
 /** 从 RGBA 像素提取主色（量化分桶，跳过透明与近白近黑背景可选）。 */
@@ -59,7 +58,7 @@ export function extractPalette(data: Uint8ClampedArray, count = 6): string[] {
 export const swatchesToGpl = (swatches: Swatch[], name = 'LogoStudio'): string =>
   `GIMP Palette\nName: ${name}\nColumns: 4\n#\n` + swatches.map((s) => {
     const { r, g, b } = hexToRgb(s.color);
-    return `${r} ${g} ${b}\t${s.name} ${s.color}`;
+    return `${r} ${g} ${b}\t${s.name.replace(/[\r\n\t]+/g, ' ')} ${normalizeHex(s.color)}`;
   }).join('\n') + '\n';
 export const swatchesToJson = (swatches: Swatch[]): string => JSON.stringify(
   swatches.map((s) => ({ name: s.name, hex: s.color, rgb: hexToRgb(s.color), cmyk: rgbToCmyk(hexToRgb(s.color)) })),
@@ -82,11 +81,11 @@ export function swatchesToAse(swatches: Swatch[]): Uint8Array {
   u32(swatches.length);
   for (const s of swatches) {
     u16(0x0001); // color block
-    const name = `${s.name} ${s.color}`;
+    const name = `${s.name.replace(/[\r\n]+/g, ' ')} ${normalizeHex(s.color)}`;
     const blockLen = 2 + (name.length + 1) * 2 + 4 + 12 + 2;
     u32(blockLen);
     u16(name.length + 1);
-    for (const ch of name) u16(ch.charCodeAt(0));
+    for (let i = 0; i < name.length; i++) u16(name.charCodeAt(i)); // UTF-16 code units incl. surrogate pairs
     u16(0);
     chunks.push(enc.encode('RGB '));
     const { r, g, b } = hexToRgb(s.color);
@@ -125,24 +124,68 @@ function parseTransform(t: string | undefined): { tx: number; ty: number; sx: nu
   }
   return { tx, ty, sx, sy, rot };
 }
-const colorOf = (v: string | undefined, fallback: string): string =>
-  v && /^#[0-9a-fA-F]{3,8}$/.test(v.trim()) ? v.trim().toUpperCase() : fallback;
+const NAMED_COLORS: Record<string, string> = {
+  black: '#000000', white: '#FFFFFF', red: '#FF0000', green: '#008000', blue: '#0000FF',
+  yellow: '#FFFF00', orange: '#FFA500', purple: '#800080', pink: '#FFC0CB', gray: '#808080', grey: '#808080',
+};
+const colorOf = (v: string | undefined, fallback: string): string => {
+  if (!v) return fallback;
+  const t = v.trim().toLowerCase();
+  if (NAMED_COLORS[t]) return NAMED_COLORS[t];
+  const rgb = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/.exec(t);
+  if (rgb) return rgbToHex({ r: +rgb[1], g: +rgb[2], b: +rgb[3] });
+  return /^#[0-9a-f]{3,8}$/.test(t) ? normalizeHex(t, fallback) : fallback;
+};
+const decodeEntities = (t: string): string => t
+  .replace(/&#x([0-9a-fA-F]+);/g, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+  .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(parseInt(d, 10)))
+  .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
 
 /** 解析 SVG 的 path/rect/circle/ellipse/line/polygon/polyline/text 为图层。
  * 坐标按 viewBox 缩放到 1024 画板；复杂嵌套/滤镜/渐变引用降级为纯色并在名称标注。 */
 export function parseSvgToLayers(svgText: string): Layer[] {
   const vb = /viewBox\s*=\s*"([\d.\s,-]+)"/.exec(svgText)?.[1].split(/[\s,]+/).filter(Boolean).map(Number);
-  const srcW = vb?.[2] ?? num(/<svg[^>]*\swidth="([\d.]+)"/.exec(svgText)?.[1], 1024);
-  const srcH = vb?.[3] ?? num(/<svg[^>]*\sheight="([\d.]+)"/.exec(svgText)?.[1], 1024);
+  const vbW = vb?.[2] && vb[2] > 0 ? vb[2] : undefined;
+  const vbH = vb?.[3] && vb[3] > 0 ? vb[3] : undefined;
+  const srcW = vbW ?? (num(/<svg[^>]*\swidth="([\d.]+)"/.exec(svgText)?.[1], 1024) || 1024);
+  const srcH = vbH ?? (num(/<svg[^>]*\sheight="([\d.]+)"/.exec(svgText)?.[1], 1024) || 1024);
   const scale = 1024 / Math.max(srcW, srcH, 1);
   const offX = (1024 - srcW * scale) / 2 - (vb?.[0] ?? 0) * scale;
   const offY = (1024 - srcH * scale) / 2 - (vb?.[1] ?? 0) * scale;
   const layers: Layer[] = [];
-  const tagRe = /<(path|rect|circle|ellipse|line|polygon|polyline|text)\b([^>]*?)(?:\/>|>([\s\S]*?)<\/\1>)/g;
+  type T = ReturnType<typeof parseTransform>;
+  const compose = (outer: T, innerT: T): T => ({
+    tx: outer.tx + innerT.tx * outer.sx, ty: outer.ty + innerT.ty * outer.sy,
+    sx: outer.sx * innerT.sx, sy: outer.sy * innerT.sy, rot: outer.rot + innerT.rot,
+  });
+  const gStack: T[] = [{ tx: 0, ty: 0, sx: 1, sy: 1, rot: 0 }];
+  const tagRe = /<(\/?)(g|path|rect|circle|ellipse|line|polygon|polyline|text|image|use)\b([^>]*?)(\/>|>)/g;
   for (const m of svgText.matchAll(tagRe)) {
-    const [, kind, attrText, inner] = m;
+    const [, closing, kind, attrText, closePart] = m;
+    const inner = kind === 'text' && closePart === '>'
+      ? svgText.slice(m.index + m[0].length, svgText.indexOf('</text>', m.index + m[0].length))
+      : '';
+    if (kind === 'g') {
+      if (closing) { if (gStack.length > 1) gStack.pop(); }
+      else {
+        gStack.push(compose(gStack[gStack.length - 1], parseTransform(attrsOf(attrText).transform)));
+        if (closePart === '/>') gStack.pop();
+      }
+      continue;
+    }
+    if (closing) continue;
     const a = attrsOf(attrText);
-    const t = parseTransform(a.transform);
+    const t = compose(gStack[gStack.length - 1], parseTransform(a.transform));
+    if (kind === 'image' || kind === 'use') {
+      layers.push(makeLayer('rect', {
+        name: kind === 'image' ? '导入图片（未嵌入，占位）' : '导入引用（use，未展开，占位）',
+        fillType: 'solid', c1: '#D4D4D8', c2: '#D4D4D8',
+        x: Math.round(offX + t.tx * scale), y: Math.round(offY + t.ty * scale),
+        w: Math.max(24, Math.round(num(a.width, 100) * Math.abs(t.sx) * scale)),
+        h: Math.max(24, Math.round(num(a.height, 100) * Math.abs(t.sy) * scale)),
+      }));
+      continue;
+    }
     const fill = colorOf(a.fill, '#23201B');
     const stroke = colorOf(a.stroke, '#23201B');
     const base = {
@@ -187,18 +230,18 @@ export function parseSvgToLayers(svgText: string): Layer[] {
         + (a.stroke && a.stroke !== 'none' ? ` stroke="${stroke}" stroke-width="${num(a['stroke-width'], 2)}"` : '')
         + ' fill-rule="evenodd"/>';
       layers.push(makeLayer('svg', {
-        ...base, name: kind === 'path' ? '导入路径' : '导入多边形',
+        ...base, name: `${kind === 'path' ? '导入路径' : '导入多边形'}${a.fill?.startsWith('url(') ? '（渐变降级纯色）' : ''}`,
         x: Math.round(offX + t.tx * scale), y: Math.round(offY + t.ty * scale),
         w: Math.round(srcW * scale * Math.abs(t.sx)), h: Math.round(srcH * scale * Math.abs(t.sy)),
         svgInner: `<g transform="scale(${1024 / srcW} ${1024 / srcH})">${innerSvg}</g>`,
       }));
     } else if (kind === 'text') {
-      const text = (inner ?? '').replace(/<[^>]+>/g, '').trim();
+      const text = decodeEntities((inner ?? '').replace(/<[^>]+>/g, '')).trim();
       if (!text) continue;
       const fs = num(a['font-size'], 48) * scale;
       layers.push(makeLayer('text', {
         ...base, name: `导入文字 ${text.slice(0, 8)}`, text,
-        x: X(num(a.x) - text.length * fs * 0.3 / scale), y: Y(num(a.y)) - fs * 0.6,
+        x: X(num(a.x)) - text.length * fs * 0.31, y: Y(num(a.y)) - fs * 0.6,
         w: Math.max(80, text.length * fs * 0.62), h: fs * 1.2,
         fontSize: Math.round(fs), fontWeight: num(a['font-weight'], 700),
       }));
@@ -209,14 +252,34 @@ export function parseSvgToLayers(svgText: string): Layer[] {
 
 /* ---------------- 变体（主标志/横版/竖版/图标/单色/反白） ---------------- */
 export interface LogoVariant { id: string; label: string; project: Project }
+function refitProject(p: Project): Project {
+  const { w, h } = artboardOf(p);
+  const visible = p.layers.filter((l) => l.visible);
+  if (!visible.length) return p;
+  const minX = Math.min(...visible.map((l) => l.x)), maxX = Math.max(...visible.map((l) => l.x + l.w));
+  const minY = Math.min(...visible.map((l) => l.y)), maxY = Math.max(...visible.map((l) => l.y + l.h));
+  const bw = Math.max(1, maxX - minX), bh = Math.max(1, maxY - minY);
+  const scale = Math.min((w * 0.84) / bw, (h * 0.84) / bh);
+  const ox = (w - bw * scale) / 2, oy = (h - bh * scale) / 2;
+  p.layers = p.layers.map((l) => ({
+    ...l,
+    x: ox + (l.x - minX) * scale, y: oy + (l.y - minY) * scale,
+    w: l.w * scale, h: l.h * scale,
+    fontSize: l.fontSize ? l.fontSize * scale : l.fontSize,
+    strokeWidth: l.strokeWidth * scale,
+  }));
+  return p;
+}
 export function generateLogoVariants(base: Project): LogoVariant[] {
   const primary = cloneProject(base);
   const horizontal = cloneProject(base);
   horizontal.mode = 'horizontal';
   horizontal.bg = { ...horizontal.bg, transparent: true };
+  refitProject(horizontal);
   const vertical = cloneProject(base);
   vertical.mode = 'vertical';
   vertical.bg = { ...vertical.bg, transparent: true };
+  refitProject(vertical);
   const icon = cloneProject(base);
   icon.mode = 'icon';
   icon.bg = { ...icon.bg, transparent: false, radius: 228 };

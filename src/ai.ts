@@ -21,7 +21,7 @@ export function loadAiSettings(): AiSettings {
 }
 
 export function saveAiSettings(s: AiSettings) {
-  localStorage.setItem(LS_KEY, JSON.stringify(s));
+  try { localStorage.setItem(LS_KEY, JSON.stringify(s)); } catch { /* 配额满时不崩溃 */ }
 }
 
 const ALLOWED_TAGS = new Set([
@@ -51,7 +51,7 @@ export function sanitizeSvg(input: string): string | null {
       for (const attr of Array.from(el.attributes)) {
         const n = attr.name.toLowerCase();
         const v = attr.value.trim().toLowerCase();
-        if (n.startsWith('on') || ((n === 'href' || n === 'xlink:href') && !v.startsWith('#')) || v.startsWith('javascript:')) {
+        if (n.startsWith('on') || n === 'style' || ((n === 'href' || n === 'xlink:href') && !v.startsWith('#')) || v.includes('javascript:')) {
           el.removeAttribute(attr.name);
         }
       }
@@ -66,10 +66,11 @@ export function sanitizeSvg(input: string): string | null {
   svg = svg
     .replace(/<(script|foreignObject|iframe|object|embed|a)[\s\S]*?<\/\1>/gi, '')
     .replace(/<(script|foreignObject|iframe|object|embed)[^>]*\/?>/gi, '')
-    .replace(/\son\w+\s*=\s*"[^"]*"/gi, '')
-    .replace(/\son\w+\s*=\s*'[^']*'/gi, '')
+    .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/\sstyle\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
     .replace(/(href|xlink:href)\s*=\s*"(?!#)[^"]*"/gi, '')
-    .replace(/(href|xlink:href)\s*=\s*'(?!#)[^']*'/gi, '');
+    .replace(/(href|xlink:href)\s*=\s*'(?!#)[^']*'/gi, '')
+    .replace(/(href|xlink:href)\s*=\s*(?!#)[^\s>]+/gi, '');
   return svg.includes('<svg') ? svg : null;
 }
 
@@ -122,6 +123,9 @@ export function editAiSvg(svg: string, opts: { scale: number; bg: 'none' | 'squi
     ? `<circle cx="512" cy="512" r="480" fill="url(#aibg)"/>`
     : opts.bg === 'squircle'
       ? `<rect x="32" y="32" width="960" height="960" rx="224" fill="url(#aibg)"/>` : '';
+  const safeHex = (v: string, fb: string) => /^#[0-9a-fA-F]{3,8}$/.test(v.trim()) ? v.trim() : fb;
+  opts = { ...opts, c1: safeHex(opts.c1, '#7DD3FC'), c2: safeHex(opts.c2, '#2563EB'),
+    scale: Math.min(2, Math.max(0.1, Number.isFinite(opts.scale) ? opts.scale : 1)) };
   const name = opts.nameText.trim()
     ? `<text x="512" y="900" text-anchor="middle" font-size="96" font-weight="700" font-family="system-ui,-apple-system,'PingFang SC','Microsoft YaHei',sans-serif" fill="${opts.bg === 'none' ? opts.c2 : '#FFFFFF'}">${opts.nameText.trim().replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text>` : '';
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><defs><linearGradient id="aibg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${opts.c1}"/><stop offset="1" stop-color="${opts.c2}"/></linearGradient></defs>${plate}<g transform="translate(512 512) scale(${opts.scale}) translate(-512 -512)">${inner}</g>${name}</svg>`;

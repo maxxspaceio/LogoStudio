@@ -565,8 +565,20 @@ const LS_FAV = 'icon-studio-inspiration-fav';
 const LS_USER = 'icon-studio-inspiration-user';
 const LS_NOTES = 'icon-studio-inspiration-notes';
 function loadJson<T>(key: string, fallback: T): T {
-  try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) as T : fallback; } catch { return fallback; }
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw) as unknown;
+    if (Array.isArray(fallback)) return (Array.isArray(parsed) ? parsed : fallback) as T;
+    if (fallback && typeof fallback === 'object') {
+      return (parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : fallback) as T;
+    }
+    return parsed as T;
+  } catch { return fallback; }
 }
+const saveJson = (key: string, value: unknown) => {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* 配额满不崩溃 */ }
+};
 
 export function InspirationPanel({ onApplyPalette, onApplyStyle, onGenerate, flash }: {
   onApplyPalette: (c1: string, c2: string) => void;
@@ -584,9 +596,9 @@ export function InspirationPanel({ onApplyPalette, onApplyStyle, onGenerate, fla
   const importRef = useRef<HTMLInputElement>(null);
   const imageRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => { localStorage.setItem(LS_FAV, JSON.stringify(favs)); }, [favs]);
+  useEffect(() => { saveJson(LS_FAV, favs); }, [favs]);
   useEffect(() => { try { localStorage.setItem(LS_USER, JSON.stringify(userItems)); } catch { flash('收藏过大，localStorage 写入失败'); } }, [userItems, flash]);
-  useEffect(() => { localStorage.setItem(LS_NOTES, JSON.stringify(notes)); }, [notes]);
+  useEffect(() => { saveJson(LS_NOTES, notes); }, [notes]);
 
   const kindFilter = (kind: string) =>
     filter === '全部' || (filter === '作者案例' && kind === 'author') ||
@@ -749,7 +761,7 @@ export function SpecPanel({ onApplyPreset, flash }: {
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [favs, setFavs] = useState<string[]>(() => loadJson('icon-studio-spec-fav', []));
   const [favOnly, setFavOnly] = useState(false);
-  useEffect(() => { localStorage.setItem('icon-studio-spec-fav', JSON.stringify(favs)); }, [favs]);
+  useEffect(() => { saveJson('icon-studio-spec-fav', favs); }, [favs]);
 
   const list = designSystems.filter((s) =>
     (!favOnly || favs.includes(s.id)) &&

@@ -73,12 +73,14 @@ function arcTo(p0: Pt, rx: number, ry: number, rotDeg: number, large: number, sw
 
 /** 解析 SVG path d（M/L/H/V/C/S/Q/T/A/Z，绝对与相对），曲线采样为折线子路径。 */
 export function parseSvgPath(d: string): Subpath[] {
-  const tokens = d.match(/[MLHVCSQTAZmlhvcsqtaz]|-?\d*\.?\d+(?:e[-+]?\d+)?/g) ?? [];
+  const normalized = d.replace(/([Aa])\s*(-?\d*\.?\d+)[ ,]+(-?\d*\.?\d+)[ ,]+(-?\d*\.?\d+)[ ,]+([01])([01])(?=[ ,+-]|\d)/g, '$1 $2 $3 $4 $5 $6 ');
+  const tokens = normalized.match(/[MLHVCSQTAZmlhvcsqtaz]|-?\d*\.?\d+(?:e[-+]?\d+)?/g) ?? [];
   const subs: Subpath[] = [];
   let i = 0, cmd = '', cur: Pt = [0, 0], start: Pt = [0, 0];
   let pts: Pt[] = [];
   let prevCubic: Pt | null = null, prevQuad: Pt | null = null;
-  const num = () => parseFloat(tokens[i++]);
+  const num = () => { const v = parseFloat(tokens[i++]); return Number.isFinite(v) ? v : 0; };
+  const hasNums = (count: number) => tokens.slice(i, i + count).length === count && tokens.slice(i, i + count).every((t) => !isCmd(t));
   const flush = (closed: boolean) => { if (pts.length > 1) subs.push({ pts, closed }); pts = []; };
   const isCmd = (t: string) => /^[MLHVCSQTAZmlhvcsqtaz]$/.test(t);
   while (i < tokens.length) {
@@ -90,6 +92,8 @@ export function parseSvgPath(d: string): Subpath[] {
       if (pts.length && dist(pts[pts.length - 1], start) > 1e-6) pts.push([...start]);
       flush(true); cur = [...start]; cmd = ''; prevCubic = prevQuad = null; continue;
     }
+    const arity: Record<string, number> = { M: 2, L: 2, H: 1, V: 1, C: 6, S: 4, Q: 4, T: 2, A: 7 };
+    if (!hasNums(arity[C] ?? 0)) break;
     if (C === 'M') {
       flush(false);
       cur = relPt(num(), num()); start = [...cur]; pts = [[...cur]];
@@ -287,6 +291,7 @@ function offsetPositive(mp: MultiPolygon, d: number): MultiPolygon {
 
 /** 路径偏移：d>0 外扩，d<0 内缩（补集法）。圆角连接。 */
 export function offsetMulti(mp: MultiPolygon, d: number): MultiPolygon {
+  if (!Number.isFinite(d)) throw new OutlineError('偏移距离不是有效数字');
   if (!mp.length || d === 0) return mp;
   if (d > 0) return offsetPositive(mp, d);
   const bb = multiBBox(mp);
@@ -359,51 +364,83 @@ export function anchorsToPolyline(anchors: PathAnchor[], closed: boolean, w: num
 /** 元素 SVG（100 单位盒）-> 局部 MultiPolygon：填充形并集 + 描边形转轮廓。 */
 function elementOutline(elementId: string): MultiPolygon {
   const svg = renderElement(elementId, '#000000', '#000000', '#000000');
-  const pieces: MultiPolygon[] = [];
-  const tagRe = /<(path|circle|ellipse|rect)\b([^>]*?)\/?>/g;
-  let m: RegExpExecArray | null;
-  while ((m = tagRe.exec(svg))) {
-    const [, tag, attrs] = m;
-    const attr = (name: string) => {
-      const mm = new RegExp(`${name}="([^"]*)"`).exec(attrs);
-      return mm ? mm[1] : null;
-    };
-    const fill = attr('fill');
-    const stroke = attr('stroke');
-    const sw = parseFloat(attr('stroke-width') ?? '0');
-    const opacity = parseFloat(attr('opacity') ?? '1');
-    if (opacity < 0.15) continue;
-    let subs: Subpath[] = [];
-    if (tag === 'path') subs = parseSvgPath(attr('d') ?? '');
-    else if (tag === 'circle') {
-      const cx = +attr('cx')!, cy = +attr('cy')!, r = +attr('r')!;
-      subs = [{ pts: ellipseRing(cx, cy, r, r), closed: true }];
-    } else if (tag === 'ellipse') {
-      subs = [{ pts: ellipseRing(+attr('cx')!, +attr('cy')!, +attr('rx')!, +attr('ry')!), closed: true }];
-    } else if (tag === 'rect') {
-      const x = +attr('x')!, y = +attr('y')!, w = +attr('width')!, h = +attr('height')!;
-      const rx = parseFloat(attr('rx') ?? '0');
-      subs = [{ pts: roundedRectRing(w, h, rx).map(([px, py]) => [px + x, py + y] as Pt), closed: true }];
+  const attrOf = (attrs: string, name: string) => {
+    const mm = new RegExp(`${name}="([^"]*)"`).exec(attrs);
+    return mm ? mm[1] : null;
+  };
+  const shapeSubs = (tag: string, attrs: string): Subpath[] => {
+    const num = (name: string) => parseFloat(attrOf(attrs, name) ?? '0') || 0;
+    if (tag === 'path') return parseSvgPath(attrOf(attrs, 'd') ?? '');
+    if (tag === 'circle') return [{ pts: ellipseRing(num('cx'), num('cy'), num('r'), num('r')), closed: true }];
+    if (tag === 'ellipse') return [{ pts: ellipseRing(num('cx'), num('cy'), num('rx'), num('ry')), closed: true }];
+    if (tag === 'rect') {
+      const rx = parseFloat(attrOf(attrs, 'rx') ?? '0') || 0;
+      return [{ pts: roundedRectRing(num('width'), num('height'), rx).map(([px, py]) => [px + num('x'), py + num('y')] as Pt), closed: true }];
     }
-    const transform = attr('transform');
+    return [];
+  };
+  // 先收集 clipPath 定义（pattern/checker 用）
+  const clips = new Map<string, MultiPolygon>();
+  for (const cm of svg.matchAll(/<clipPath id="([^"]+)">([\s\S]*?)<\/clipPath>/g)) {
+    const pieces: MultiPolygon[] = [];
+    for (const sm of cm[2].matchAll(/<(path|circle|ellipse|rect)\b([^>]*?)\/?>/g)) {
+      pieces.push(subpathsToMulti(shapeSubs(sm[1], sm[2]).map((x) => ({ ...x, closed: true }))));
+    }
+    clips.set(cm[1], unionAll(pieces));
+  }
+  interface Ctx { fill: string | null; stroke: string | null; sw: number; opacity: number; clip: string | null }
+  const stack: Ctx[] = [{ fill: '#000000', stroke: null, sw: 0, opacity: 1, clip: null }];
+  const pieces: MultiPolygon[] = [];
+  const tokenRe = /<(\/?)(g|path|circle|ellipse|rect|clipPath)\b([^>]*?)(\/?)>/g;
+  let inClip = false;
+  for (const m of svg.matchAll(tokenRe)) {
+    const [, closing, tag, attrs, selfClose] = m;
+    if (tag === 'clipPath') { inClip = !closing; continue; }
+    if (inClip) continue;
+    const parent = stack[stack.length - 1];
+    if (tag === 'g') {
+      if (closing) { if (stack.length > 1) stack.pop(); continue; }
+      const clipUrl = /url\(#([^)]+)\)/.exec(attrOf(attrs, 'clip-path') ?? '');
+      stack.push({
+        fill: attrOf(attrs, 'fill') ?? parent.fill,
+        stroke: attrOf(attrs, 'stroke') ?? parent.stroke,
+        sw: parseFloat(attrOf(attrs, 'stroke-width') ?? '') || parent.sw,
+        opacity: parent.opacity * (parseFloat(attrOf(attrs, 'opacity') ?? '1') || 0),
+        clip: clipUrl ? clipUrl[1] : parent.clip,
+      });
+      if (selfClose) stack.pop();
+      continue;
+    }
+    const fill = attrOf(attrs, 'fill') ?? parent.fill;
+    const stroke = attrOf(attrs, 'stroke') ?? parent.stroke;
+    const sw = parseFloat(attrOf(attrs, 'stroke-width') ?? '') || parent.sw;
+    const opacity = parent.opacity * (parseFloat(attrOf(attrs, 'opacity') ?? '1') || 0);
+    if (opacity < 0.15) continue;
+    let subs = shapeSubs(tag, attrs);
+    const transform = attrOf(attrs, 'transform');
     if (transform) {
       const rot = /rotate\((-?[\d.]+)(?:[ ,]+(-?[\d.]+)[ ,]+(-?[\d.]+))?\)/.exec(transform);
       if (rot) {
         const a = (parseFloat(rot[1]) * Math.PI) / 180;
         const cx = parseFloat(rot[2] ?? '50'), cy = parseFloat(rot[3] ?? '50');
-        subs = subs.map((s) => ({
-          ...s,
-          pts: s.pts.map(([x, y]) => {
+        subs = subs.map((sub) => ({
+          ...sub,
+          pts: sub.pts.map(([x, y]) => {
             const dx = x - cx, dy = y - cy;
             return [cx + dx * Math.cos(a) - dy * Math.sin(a), cy + dx * Math.sin(a) + dy * Math.cos(a)] as Pt;
           }),
         }));
       }
     }
-    if (fill && fill !== 'none') pieces.push(subpathsToMulti(subs.map((s) => ({ ...s, closed: true }))));
+    const local: MultiPolygon[] = [];
+    if (fill && fill !== 'none') local.push(subpathsToMulti(subs.map((x) => ({ ...x, closed: true }))));
     if (stroke && stroke !== 'none' && sw > 0) {
-      for (const s of subs) pieces.push(strokePolyline(s.pts, sw, s.closed));
+      for (const sub of subs) local.push(strokePolyline(sub.pts, sw, sub.closed));
     }
+    let merged = unionAll(local);
+    const clip = parent.clip ? clips.get(parent.clip) : undefined;
+    if (clip?.length && merged.length) merged = pc.intersection(merged, clip) as MultiPolygon;
+    if (merged.length) pieces.push(merged);
   }
   const out = unionAll(pieces);
   if (!out.length) throw new OutlineError('该元素没有可提取的轮廓');

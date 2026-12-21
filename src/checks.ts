@@ -2,7 +2,7 @@
  * 图标验收检查（真实计算图层包围盒与颜色）：
  * 破边 / 误套圆角壳 / 安全区溢出 / 小尺寸可读 / 对比度。
  */
-import { artboardOf, contrastRatio, type Project } from './model.ts';
+import { artboardOf, contrastRatio, normalizeHex, type Project } from './model.ts';
 
 export interface CheckResult {
   id: string;
@@ -16,6 +16,14 @@ export function runChecks(p: Project): CheckResult[] {
   const { w, h } = artboardOf(p);
   const visible = p.layers.filter((l) => l.visible);
   const out: CheckResult[] = [];
+  const invalid = visible.filter((l) => ![l.x, l.y, l.w, l.h].every(Number.isFinite) || l.w <= 0 || l.h <= 0);
+  if (invalid.length || !visible.length) {
+    out.push({
+      id: 'geometry-valid', name: '几何有效性', status: 'warn',
+      detail: !visible.length ? '没有可见图层，标志为空' : `${invalid.length} 个图层坐标/尺寸无效：${invalid.map((l) => l.name).join('、')}`,
+      fix: '删除或修复无效图层后再导出。',
+    });
+  }
 
   // 破边：前景层触及/越出画板边缘（iOS 满幅母版尤其忌讳主体破边）
   const bleeding = visible.filter((l) => l.x < 4 || l.y < 4 || l.x + l.w > w - 4 || l.y + l.h > h - 4);
@@ -60,7 +68,7 @@ export function runChecks(p: Project): CheckResult[] {
   const tiny = visible.filter((l) => Math.min(l.w, l.h) < 56);
   const main = [...visible].sort((a, b) => b.w * b.h - a.w * a.h)[0];
   const coverage = main ? (main.w * main.h) / (w * h) : 0;
-  const smallWarn = tiny.length >= 4 || (main !== undefined && coverage < 0.12);
+  const smallWarn = !main || tiny.length >= 4 || coverage < 0.12;
   out.push({
     id: 'small', name: '小尺寸可读（32px）',
     status: smallWarn ? 'warn' : 'pass',
@@ -165,8 +173,8 @@ export function semanticColors(p: Project): string[] {
   const set = new Set<string>();
   const add = (c?: string) => {
     if (!c) return;
-    const hex = c.trim().toUpperCase();
-    if (/^#[0-9A-F]{6}$/.test(hex)) set.add(hex);
+    const hex = normalizeHex(c, '');
+    if (hex) set.add(hex);
   };
   if (!p.bg.transparent) { add(p.bg.c1); if (p.bg.fillType === 'gradient') add(p.bg.c2); }
   for (const l of p.layers) {
@@ -178,6 +186,7 @@ export function semanticColors(p: Project): string[] {
     }
     add(l.c1);
     if (l.fillType === 'gradient') add(l.c2);
+    for (const stop of l.gradientStops ?? []) add(stop.color);
     if (l.strokeWidth > 0) add(l.strokeColor);
     if (l.stickerWidth > 0) add(l.stickerColor);
   }

@@ -121,9 +121,8 @@ export const elements: ElementDef[] = rows.map(([id, zh, en, category, svg]) => 
 export const elementCategories = ['全部', ...Array.from(new Set(elements.map((e) => e.category)))];
 export const elementById = (id: string): ElementDef => elements.find((e) => e.id === id) ?? elements[0];
 
-let patternSeq = 0;
 function patternSvg(id: string, paint: string): string {
-  const cid = `pat-${id}-${patternSeq++}`;
+  const cid = `pat-${id}-${[...paint].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36)}`;
   const clip = `<clipPath id="${cid}"><rect x="4" y="4" width="92" height="92" rx="18"/></clipPath>`;
   let inner = '';
   if (id === 'pattern-dots') {

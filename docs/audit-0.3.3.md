@@ -59,3 +59,7 @@
 - Tauri 打包后字体内联加载（已改为 data URI，仍待真机确认）
 - Xcode/Android Studio 实际导入资产包、ICO 在 Windows 的显示
 - 剪贴板权限（复制提示词/粘贴 SVG）在真机 WebView2 的表现
+
+## v0.3.4 逻辑审计补修（B1–B11）
+
+只读逻辑覆盖审计随后送达，探针实测发现并已修复：导入工程 JSON 注入/畸形崩溃（字段级清洗+序列化转义+id 去重）、11/92 元素轮廓提取失败（组级 fill/stroke 继承+clip 交集，全量 92 元素回归）、横/竖版变体裁切（bbox refit）、localStorage 静默丢数据（图片 4MB 上限+保存失败提示+快照校验+写入 try/catch）、非方形 PNG 拉伸（svgToPng 按 viewBox 比例）、SVG 导入嵌套 transform/viewBox 0/实体/三位色、颜色解析 3/8 位与 NaN 钳制、ZIP UTF-8 flag 与 DOS 时间、ICO 尺寸校验、ASE emoji 块长、GPL 换行注入、展示 HTML/AI SVG 转义清洗、路径解析畸形与紧凑弧 flag、验收 NaN/空工程假通过、语义色含渐变色标。check 断言 144 → 165。

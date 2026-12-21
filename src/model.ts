@@ -180,38 +180,142 @@ export function emptyProject(name = '未命名图标'): Project {
   };
 }
 
+const LAYER_TYPES = new Set<LayerType>(['rect','circle','blob','spark','ring','pill','triangle','heart','leaf','wave','glyph','text','mascot','svg','element','path','polygon','star','arc','line','image']);
+const fin = (v: unknown, fallback: number, min = -1e6, max = 1e6): number =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
+export function normalizeHex(v: unknown, fallback = '#000000'): string {
+  if (typeof v !== 'string') return fallback;
+  const m = /^#?([0-9a-fA-F]{3,8})$/.exec(v.trim());
+  if (!m || ![3,4,6,8].includes(m[1].length)) return fallback;
+  let h = m[1].toUpperCase();
+  if (h.length <= 4) h = h.split('').map((c) => c + c).join('');
+  return `#${h.slice(0, 6)}`;
+}
+const safeId = (v: unknown, seen: Set<string>): string => {
+  let id = typeof v === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(v) ? v : uid();
+  while (seen.has(id)) id = uid();
+  seen.add(id); return id;
+};
+export function sanitizeSvgInner(input: unknown): string {
+  if (typeof input !== 'string') return '';
+  return input
+    .replace(/<(script|foreignObject|iframe|object|embed|animate|animateTransform|animateMotion|set)\b[\s\S]*?(?:<\/\1\s*>|\/>)/gi, '')
+    .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/\s(?:href|xlink:href)\s*=\s*("javascript:[^"]*"|'javascript:[^']*'|javascript:[^\s>]+)/gi, '')
+    .replace(/style\s*=\s*("[^"]*url\(\s*javascript:[^"]*"|'[^']*url\(\s*javascript:[^']*')/gi, '');
+}
+function sanitizeLayer(raw: unknown, seen: Set<string>): Layer | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Partial<Layer>;
+  if (!r.type || !LAYER_TYPES.has(r.type)) return null;
+  const base = makeLayer(r.type);
+  const pair = (v: unknown): [number, number] | null =>
+    Array.isArray(v) && v.length >= 2 && v.every((x) => typeof x === 'number' && Number.isFinite(x))
+      ? [fin(v[0], 0, -500, 500), fin(v[1], 0, -500, 500)] : null;
+  const anchors = Array.isArray(r.pathAnchors) ? r.pathAnchors.flatMap((a) => {
+    if (!a || typeof a !== 'object' || !Number.isFinite(a.x) || !Number.isFinite(a.y)) return [];
+    return [{ x: fin(a.x, 0, -500, 500), y: fin(a.y, 0, -500, 500), hIn: pair(a.hIn), hOut: pair(a.hOut) }];
+  }) : undefined;
+  const polygons = Array.isArray(r.pathPolygons) ? r.pathPolygons.flatMap((poly) => {
+    if (!Array.isArray(poly)) return [];
+    const rings = poly.flatMap((ring) => {
+      if (!Array.isArray(ring)) return [];
+      const pts = ring.flatMap((pt) => { const q = pair(pt); return q ? [q] : []; });
+      return pts.length >= 3 ? [pts] : [];
+    });
+    return rings.length ? [rings] : [];
+  }) : undefined;
+  const stops = Array.isArray(r.gradientStops) ? r.gradientStops.flatMap((st) =>
+    st && typeof st === 'object' ? [{ offset: fin(st.offset, 0, 0, 1), color: normalizeHex(st.color, base.c1) }] : []) : undefined;
+  const radii = Array.isArray(r.cornerRadii) && r.cornerRadii.length >= 4
+    ? [0,1,2,3].map((i) => fin(r.cornerRadii![i], 0, 0, 2000)) as [number,number,number,number] : undefined;
+  return {
+    ...base,
+    id: safeId(r.id, seen), type: r.type,
+    name: typeof r.name === 'string' ? r.name.slice(0, 120) : base.name,
+    x: fin(r.x, base.x, -10000, 10000), y: fin(r.y, base.y, -10000, 10000),
+    w: fin(r.w, base.w, 1, 10000), h: fin(r.h, base.h, 1, 10000),
+    rotation: fin(r.rotation, 0, -3600, 3600), opacity: fin(r.opacity, 1, 0, 1),
+    visible: r.visible !== false, locked: r.locked === true, flipX: r.flipX === true, flipY: r.flipY === true,
+    groupId: typeof r.groupId === 'string' ? r.groupId.slice(0, 64) : undefined,
+    swatchId: typeof r.swatchId === 'string' ? r.swatchId.slice(0, 64) : undefined,
+    gradientStops: stops?.length ? stops : undefined,
+    gradientType: r.gradientType === 'radial' ? 'radial' : r.gradientType === 'linear' ? 'linear' : undefined,
+    cornerRadii: radii,
+    sides: r.sides === undefined ? base.sides : Math.round(fin(r.sides, 6, 3, 64)),
+    innerRatio: r.innerRatio === undefined ? base.innerRatio : fin(r.innerRatio, 0.45, 0.05, 0.95),
+    imageDataUrl: typeof r.imageDataUrl === 'string' && /^data:image\/(png|jpeg|jpg|gif|webp|svg\+xml);/i.test(r.imageDataUrl) ? r.imageDataUrl : undefined,
+    fillType: r.fillType === 'solid' ? 'solid' : 'gradient',
+    c1: normalizeHex(r.c1, base.c1), c2: normalizeHex(r.c2, base.c2), angle: fin(r.angle, base.angle, -3600, 3600),
+    strokeColor: normalizeHex(r.strokeColor, base.strokeColor), strokeWidth: fin(r.strokeWidth, 0, 0, 2000),
+    radius: fin(r.radius, base.radius, 0, 2000),
+    shadowBlur: fin(r.shadowBlur, 0, 0, 2000), shadowY: fin(r.shadowY, 0, -2000, 2000),
+    shadowOpacity: fin(r.shadowOpacity, base.shadowOpacity, 0, 1), shadowColor: normalizeHex(r.shadowColor, '#000000'),
+    gloss: fin(r.gloss, 0, 0, 1), stickerWidth: fin(r.stickerWidth, 0, 0, 500),
+    stickerColor: normalizeHex(r.stickerColor, '#FFFFFF'),
+    glyphId: typeof r.glyphId === 'string' ? r.glyphId.slice(0, 64) : base.glyphId,
+    elementId: typeof r.elementId === 'string' ? r.elementId.slice(0, 64) : base.elementId,
+    text: typeof r.text === 'string' ? r.text.slice(0, 500) : base.text,
+    fontSize: r.fontSize === undefined ? base.fontSize : fin(r.fontSize, 320, 1, 4000),
+    fontWeight: r.fontWeight === undefined ? base.fontWeight : fin(r.fontWeight, 800, 100, 1000),
+    fontFamily: typeof r.fontFamily === 'string' ? r.fontFamily.slice(0, 64) : base.fontFamily,
+    letterSpacing: r.letterSpacing === undefined ? base.letterSpacing : fin(r.letterSpacing, 0, -500, 500),
+    lineHeight: r.lineHeight === undefined ? base.lineHeight : fin(r.lineHeight, 1.15, 0.5, 4),
+    textAlign: ['left','center','right'].includes(r.textAlign ?? '') ? r.textAlign : base.textAlign,
+    eyes: r.eyes, mouth: r.mouth, cheeks: r.cheeks === true,
+    svgInner: r.type === 'svg' ? sanitizeSvgInner(r.svgInner) : undefined,
+    pathAnchors: anchors?.length ? anchors : undefined,
+    pathClosed: r.pathClosed === true, pathPolygons: polygons?.length ? polygons : undefined,
+    pathSmooth: r.pathSmooth === true, fillNone: r.fillNone === true,
+  };
+}
+
 export function validateProject(v: unknown): Project | null {
   if (!v || typeof v !== 'object') return null;
   const p = v as Project;
   if (!p.bg || !Array.isArray(p.layers)) return null;
-  const layers = p.layers.filter((l) => l && typeof l.type === 'string' && typeof l.x === 'number')
-    .map((l) => ({ ...makeLayer(l.type), ...l }));
+  const seen = new Set<string>();
+  const layers = p.layers.flatMap((l) => { const clean = sanitizeLayer(l, seen); return clean ? [clean] : []; });
   return {
     version: 2,
     mode: (['icon', 'logo', 'horizontal', 'vertical'] as const).includes(p.mode) ? p.mode : 'icon',
     name: typeof p.name === 'string' ? p.name : '未命名图标',
     ipMode: p.ipMode === true,
     selectedOption: typeof p.selectedOption === 'string' ? p.selectedOption : undefined,
-    bg: { ...{ fillType: 'gradient' as const, c1: '#FFFFFF', c2: '#E5E7EB', angle: 135, radius: 228 }, ...p.bg },
+    bg: {
+      transparent: p.bg.transparent === true,
+      fillType: p.bg.fillType === 'solid' ? 'solid' : 'gradient',
+      c1: normalizeHex(p.bg.c1, '#FFFFFF'), c2: normalizeHex(p.bg.c2, '#E5E7EB'),
+      angle: fin(p.bg.angle, 135, -3600, 3600), radius: fin(p.bg.radius, 228, 0, 2000),
+    },
     layers,
     guides: Array.isArray(p.guides)
       ? p.guides.filter((g) => g && ['circle', 'line', 'frame'].includes(g.kind)).map((g) => ({
-        ...g,
-        id: typeof g.id === 'string' ? g.id : uid(),
-        name: typeof g.name === 'string' ? g.name : '构造线',
-        visible: g.visible !== false,
-        dashed: g.dashed === true,
+        id: safeId(g.id, seen), kind: g.kind,
+        name: typeof g.name === 'string' ? g.name.slice(0, 120) : '构造线',
+        visible: g.visible !== false, dashed: g.dashed === true,
+        groupId: typeof g.groupId === 'string' ? g.groupId.slice(0, 64) : undefined,
+        groupName: typeof g.groupName === 'string' ? g.groupName.slice(0, 120) : undefined,
+        cx: g.cx === undefined ? undefined : fin(g.cx, 0, -10000, 10000),
+        cy: g.cy === undefined ? undefined : fin(g.cy, 0, -10000, 10000),
+        r: g.r === undefined ? undefined : fin(g.r, 0, 0, 10000),
+        angle: g.angle === undefined ? undefined : fin(g.angle, 0, -3600, 3600),
+        offset: g.offset === undefined ? undefined : fin(g.offset, 0, -10000, 10000),
+        x: g.x === undefined ? undefined : fin(g.x, 0, -10000, 10000),
+        y: g.y === undefined ? undefined : fin(g.y, 0, -10000, 10000),
+        w: g.w === undefined ? undefined : fin(g.w, 0, 0, 10000),
+        h: g.h === undefined ? undefined : fin(g.h, 0, 0, 10000),
       }))
       : undefined,
     guideDisplay: p.guideDisplay && typeof p.guideDisplay === 'object' ? {
       visible: p.guideDisplay.visible !== false,
       opacity: Math.min(1, Math.max(0.1, Number(p.guideDisplay.opacity) || DEFAULT_GUIDE_DISPLAY.opacity)),
-      color: typeof p.guideDisplay.color === 'string' ? p.guideDisplay.color : DEFAULT_GUIDE_DISPLAY.color,
+      color: normalizeHex(p.guideDisplay.color, DEFAULT_GUIDE_DISPLAY.color),
       locked: p.guideDisplay.locked === true,
     } : undefined,
     swatches: Array.isArray(p.swatches)
       ? p.swatches.filter((x) => x && typeof x.color === 'string')
-        .map((x) => ({ id: String(x.id ?? uid()), name: String(x.name ?? '色板'), color: x.color }))
+        .map((x) => ({ id: safeId(x.id, seen), name: String(x.name ?? '色板').slice(0, 120), color: normalizeHex(x.color) }))
       : undefined,
     construction: p.construction && typeof p.construction === 'object' ? {
       designer: String(p.construction.designer ?? 'LogoStudio'),
@@ -319,13 +423,14 @@ export const fontFamilyOf = (id?: string) => typePresets.find((t) => t.id === id
 /* ---------------- SVG 序列化 ---------------- */
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const n = (v: number) => Math.round(v * 10) / 10;
+const n = (v: number) => Number.isFinite(v) ? Math.round(v * 10) / 10 : 0;
+const safeColor = (v: string) => normalizeHex(v);
 
 function gradientDef(id: string, c1: string, c2: string, angle: number): string {
   const rad = ((angle - 90) * Math.PI) / 180;
   const x1 = 0.5 - Math.cos(rad) / 2, y1 = 0.5 - Math.sin(rad) / 2;
   const x2 = 0.5 + Math.cos(rad) / 2, y2 = 0.5 + Math.sin(rad) / 2;
-  return `<linearGradient id="${id}" x1="${n(x1)}" y1="${n(y1)}" x2="${n(x2)}" y2="${n(y2)}"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient>`;
+  return `<linearGradient id="${id}" x1="${n(x1)}" y1="${n(y1)}" x2="${n(x2)}" y2="${n(y2)}"><stop offset="0" stop-color="${safeColor(c1)}"/><stop offset="1" stop-color="${safeColor(c2)}"/></linearGradient>`;
 }
 
 /** 单位路径（100×100），渲染时缩放至图层盒。 */
@@ -339,8 +444,8 @@ export const UNIT_PATHS: Partial<Record<LayerType, string>> = {
 };
 
 function mascotSvg(l: Layer): string {
-  const ink = l.strokeColor;
-  const cheek = l.c1;
+  const ink = safeColor(l.strokeColor);
+  const cheek = safeColor(l.c1);
   const eyeY = 42, lx = 34, rx = 66;
   let eyes = '';
   if (l.eyes === 'happy') {
@@ -427,6 +532,7 @@ export function pathLayerD(l: Layer): string {
 }
 
 export function polygonPath(w: number, h: number, sides: number): string {
+  sides = Math.round(Math.min(64, Math.max(3, Number.isFinite(sides) ? sides : 6)));
   const pts: string[] = [];
   for (let i = 0; i < sides; i++) {
     const a = (i / sides) * Math.PI * 2 - Math.PI / 2;
@@ -435,6 +541,8 @@ export function polygonPath(w: number, h: number, sides: number): string {
   return `${pts.join(' ')} Z`;
 }
 export function starPath(w: number, h: number, points: number, innerRatio: number): string {
+  points = Math.round(Math.min(64, Math.max(3, Number.isFinite(points) ? points : 5)));
+  innerRatio = Math.min(0.95, Math.max(0.05, Number.isFinite(innerRatio) ? innerRatio : 0.45));
   const pts: string[] = [];
   for (let i = 0; i < points * 2; i++) {
     const a = (i / (points * 2)) * Math.PI * 2 - Math.PI / 2;
@@ -458,12 +566,12 @@ export function roundedRectPath(w: number, h: number, radii: [number, number, nu
 export function serializeLayer(l: Layer, defs: string[], prefix = ''): string {
   if (!l.visible) return '';
   const gid = `${prefix}g-${l.id}`;
-  const paint = l.fillNone ? 'none' : l.fillType === 'gradient' ? `url(#${gid})` : l.c1;
+  const paint = l.fillNone ? 'none' : l.fillType === 'gradient' ? `url(#${gid})` : safeColor(l.c1);
   if (!l.fillNone && l.fillType === 'gradient') {
     const stops = l.gradientStops?.length
       ? [...l.gradientStops].sort((a, b) => a.offset - b.offset)
       : [{ offset: 0, color: l.c1 }, { offset: 1, color: l.c2 }];
-    const stopSvg = stops.map((st) => `<stop offset="${n(Math.min(1, Math.max(0, st.offset)))}" stop-color="${st.color}"/>`).join('');
+    const stopSvg = stops.map((st) => `<stop offset="${n(Math.min(1, Math.max(0, st.offset)))}" stop-color="${safeColor(st.color)}"/>`).join('');
     if (l.gradientType === 'radial') defs.push(`<radialGradient id="${gid}">${stopSvg}</radialGradient>`);
     else if (l.gradientStops?.length) {
       const rad = ((l.angle - 90) * Math.PI) / 180;
@@ -472,13 +580,13 @@ export function serializeLayer(l: Layer, defs: string[], prefix = ''): string {
       defs.push(`<linearGradient id="${gid}" x1="${n(x1)}" y1="${n(y1)}" x2="${n(x2)}" y2="${n(y2)}">${stopSvg}</linearGradient>`);
     } else defs.push(gradientDef(gid, l.c1, l.c2, l.angle));
   }
-  const stroke = l.strokeWidth > 0 ? ` stroke="${l.strokeColor}" stroke-width="${n(l.strokeWidth)}" stroke-linejoin="round"` : '';
+  const stroke = l.strokeWidth > 0 ? ` stroke="${safeColor(l.strokeColor)}" stroke-width="${n(l.strokeWidth)}" stroke-linejoin="round"` : '';
   const cx = l.x + l.w / 2, cy = l.y + l.h / 2;
   const transform = `translate(${n(cx)} ${n(cy)}) rotate(${n(l.rotation)}) scale(${l.flipX ? -1 : 1} ${l.flipY ? -1 : 1}) translate(${n(-l.w / 2)} ${n(-l.h / 2)})`;
   let filter = '';
   if (l.shadowBlur > 0 || l.shadowY !== 0) {
     const fid = `${prefix}s-${l.id}`;
-    defs.push(`<filter id="${fid}" x="-40%" y="-40%" width="180%" height="180%"><feDropShadow dx="0" dy="${n(l.shadowY)}" stdDeviation="${n(l.shadowBlur / 2)}" flood-color="${l.shadowColor}" flood-opacity="${n(l.shadowOpacity)}"/></filter>`);
+    defs.push(`<filter id="${fid}" x="-40%" y="-40%" width="180%" height="180%"><feDropShadow dx="0" dy="${n(l.shadowY)}" stdDeviation="${n(l.shadowBlur / 2)}" flood-color="${safeColor(l.shadowColor)}" flood-opacity="${n(l.shadowOpacity)}"/></filter>`);
     filter = ` filter="url(#${fid})"`;
   }
   let body = '';
@@ -511,7 +619,7 @@ export function serializeLayer(l: Layer, defs: string[], prefix = ''): string {
     }
     case 'image':
       body = l.imageDataUrl
-        ? `<image href="${l.imageDataUrl}" x="0" y="0" width="${n(l.w)}" height="${n(l.h)}" preserveAspectRatio="xMidYMid slice"/>`
+        ? `<image href="${esc(l.imageDataUrl)}" x="0" y="0" width="${n(l.w)}" height="${n(l.h)}" preserveAspectRatio="xMidYMid slice"/>`
         : `<rect x="0" y="0" width="${n(l.w)}" height="${n(l.h)}" fill="#D4D4D8"/>`;
       clipShape = `<rect x="0" y="0" width="${n(l.w)}" height="${n(l.h)}"/>`;
       break;
@@ -522,7 +630,7 @@ export function serializeLayer(l: Layer, defs: string[], prefix = ''): string {
       body = `<ellipse cx="${n(l.w / 2)}" cy="${n(l.h / 2)}" rx="${n(l.w / 2)}" ry="${n(l.h / 2)}" fill="${paint}"${stroke}/>`;
       clipShape = body; break;
     case 'ring': {
-      const t = Math.max(8, Math.min(l.radius, Math.min(l.w, l.h) / 2 - 4));
+      const t = Math.max(1, Math.min(Math.max(1, l.radius), Math.max(1, Math.min(l.w, l.h) - 2)));
       body = `<ellipse cx="${n(l.w / 2)}" cy="${n(l.h / 2)}" rx="${n(l.w / 2 - t / 2)}" ry="${n(l.h / 2 - t / 2)}" fill="none" stroke="${paint}" stroke-width="${n(t)}"/>`;
       break;
     }
@@ -550,21 +658,21 @@ export function serializeLayer(l: Layer, defs: string[], prefix = ''): string {
     case 'mascot':
       body = mascotSvg(l); break;
     case 'element': {
-      const inner = renderElement(l.elementId ?? 'spark', paint, l.strokeColor, l.c2);
-      const sw = l.strokeWidth > 0 ? ` stroke="${l.strokeColor}" stroke-width="${n(l.strokeWidth * 100 / Math.max(l.w, 1))}"` : '';
+      const inner = renderElement(l.elementId ?? 'spark', paint, safeColor(l.strokeColor), safeColor(l.c2));
+      const sw = l.strokeWidth > 0 ? ` stroke="${safeColor(l.strokeColor)}" stroke-width="${n(l.strokeWidth * 100 / Math.max(l.w, 1))}"` : '';
       body = `<g transform="scale(${n(l.w / 100)} ${n(l.h / 100)})"${sw}>${inner}</g>`;
       break;
     }
     case 'path': {
       const d = pathLayerD(l);
       const strokeAttrs = l.strokeWidth > 0
-        ? ` stroke="${l.strokeColor}" stroke-width="${n(l.strokeWidth)}" stroke-linejoin="round" stroke-linecap="round"` : '';
+        ? ` stroke="${safeColor(l.strokeColor)}" stroke-width="${n(l.strokeWidth)}" stroke-linejoin="round" stroke-linecap="round"` : '';
       body = `<path d="${d}" transform="scale(${n(l.w / 100)} ${n(l.h / 100)})" fill="${paint}" fill-rule="evenodd"${strokeAttrs} vector-effect="non-scaling-stroke"/>`;
       clipShape = `<path d="${d}" transform="scale(${n(l.w / 100)} ${n(l.h / 100)})"/>`;
       break;
     }
     case 'svg':
-      body = `<g transform="scale(${n(l.w / 1024)} ${n(l.h / 1024)})">${l.svgInner ?? ''}</g>`; break;
+      body = `<g transform="scale(${n(l.w / 1024)} ${n(l.h / 1024)})">${sanitizeSvgInner(l.svgInner)}</g>`; break;
     default: {
       const d = UNIT_PATHS[l.type] ?? UNIT_PATHS.blob!;
       body = `<path d="${d}" transform="scale(${n(l.w / 100)} ${n(l.h / 100)})" fill="${paint}"${stroke} vector-effect="non-scaling-stroke"/>`;
@@ -581,7 +689,7 @@ export function serializeLayer(l: Layer, defs: string[], prefix = ''): string {
   let inner = `${body}${gloss}`;
   if (l.stickerWidth > 0) {
     const fid = `${prefix}st-${l.id}`;
-    defs.push(`<filter id="${fid}" x="-30%" y="-30%" width="160%" height="160%"><feMorphology in="SourceAlpha" operator="dilate" radius="${n(l.stickerWidth)}" result="dilated"/><feFlood flood-color="${l.stickerColor}" result="flood"/><feComposite in="flood" in2="dilated" operator="in" result="outline"/><feMerge><feMergeNode in="outline"/><feMergeNode in="SourceGraphic"/></feMerge></filter>`);
+    defs.push(`<filter id="${fid}" x="-30%" y="-30%" width="160%" height="160%"><feMorphology in="SourceAlpha" operator="dilate" radius="${n(l.stickerWidth)}" result="dilated"/><feFlood flood-color="${safeColor(l.stickerColor)}" result="flood"/><feComposite in="flood" in2="dilated" operator="in" result="outline"/><feMerge><feMergeNode in="outline"/><feMergeNode in="SourceGraphic"/></feMerge></filter>`);
     inner = `<g filter="url(#${fid})">${inner}</g>`;
   }
   return `<g transform="${transform}" opacity="${n(l.opacity)}"${filter}>${inner}</g>`;
@@ -589,10 +697,11 @@ export function serializeLayer(l: Layer, defs: string[], prefix = ''): string {
 
 let serializeSeq = 0;
 export function serializeProject(p: Project, size = 1024): string {
+  size = Math.round(Math.min(8192, Math.max(1, Number.isFinite(size) ? size : 1024)));
   const prefix = `u${serializeSeq++}-`;
   const { w, h } = artboardOf(p);
   const defs: string[] = [];
-  const bgPaint = p.bg.fillType === 'gradient' ? `url(#${prefix}bg-grad)` : p.bg.c1;
+  const bgPaint = p.bg.fillType === 'gradient' ? `url(#${prefix}bg-grad)` : safeColor(p.bg.c1);
   if (!p.bg.transparent && p.bg.fillType === 'gradient') defs.push(gradientDef(`${prefix}bg-grad`, p.bg.c1, p.bg.c2, p.bg.angle));
   const layerDefs: string[] = [];
   const body = p.layers.map((l) => serializeLayer(l, layerDefs, prefix)).join('');
@@ -641,6 +750,9 @@ export function generateVariants(base: Project): Variant[] {
 /* ---------------- ICO 打包（多尺寸 PNG 内嵌） ---------------- */
 
 export function buildIco(images: { size: number; png: Uint8Array }[]): Uint8Array {
+  images = [...new Map(images.filter((i) => Number.isInteger(i.size) && i.size >= 1 && i.size <= 256 && i.png.length)
+    .map((i) => [i.size, i])).values()];
+  if (!images.length) throw new Error('ICO 至少需要一张 1–256px PNG');
   const count = images.length;
   const headerSize = 6 + count * 16;
   const total = headerSize + images.reduce((s, i) => s + i.png.length, 0);
@@ -691,7 +803,11 @@ export function buildZip(files: { name: string; data: Uint8Array }[]): Uint8Arra
     const local = new DataView(new ArrayBuffer(30));
     local.setUint32(0, 0x04034b50, true);
     local.setUint16(4, 20, true);
+    local.setUint16(6, 0x800, true); // UTF-8 filename flag
     local.setUint16(8, 0, true); // stored
+    const now = new Date();
+    local.setUint16(10, (now.getHours() << 11) | (now.getMinutes() << 5) | Math.floor(now.getSeconds() / 2), true);
+    local.setUint16(12, ((Math.max(1980, now.getFullYear()) - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate(), true);
     local.setUint32(14, crc, true);
     local.setUint32(18, f.data.length, true);
     local.setUint32(22, f.data.length, true);
@@ -700,6 +816,9 @@ export function buildZip(files: { name: string; data: Uint8Array }[]): Uint8Arra
     const cen = new DataView(new ArrayBuffer(46));
     cen.setUint32(0, 0x02014b50, true);
     cen.setUint16(4, 20, true); cen.setUint16(6, 20, true);
+    cen.setUint16(8, 0x800, true);
+    cen.setUint16(12, local.getUint16(10, true), true);
+    cen.setUint16(14, local.getUint16(12, true), true);
     cen.setUint32(16, crc, true);
     cen.setUint32(20, f.data.length, true);
     cen.setUint32(24, f.data.length, true);
@@ -726,9 +845,9 @@ export function buildZip(files: { name: string; data: Uint8Array }[]): Uint8Arra
 export type Appearance = 'default' | 'dark' | 'clear' | 'tinted';
 
 export function hexLuminance(hex: string): number {
-  const m = /^#([0-9a-fA-F]{6})$/.exec(hex.trim());
-  if (!m) return 0.5;
-  const v = parseInt(m[1], 16);
+  const normalized = normalizeHex(hex, '');
+  if (!normalized) return 0.5;
+  const v = parseInt(normalized.slice(1), 16);
   const [r, g, b] = [(v >> 16) & 255, (v >> 8) & 255, v & 255].map((c) => {
     const s = c / 255;
     return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
