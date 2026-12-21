@@ -11,10 +11,16 @@ import { colorReadout } from './essentials.ts';
 export function NumField({ label, value, onChange, min, max, suffix }: {
   label: string; value: number; onChange: (v: number) => void; min?: number; max?: number; suffix?: string;
 }) {
+  const [draft, setDraft] = useState<string | null>(null);
   return (
     <label className="num-field"><span>{label}</span>
-      <input type="number" value={Math.round(value * 100) / 100} min={min} max={max}
-        onChange={(e) => { const v = Number(e.target.value); if (!Number.isNaN(v)) onChange(v); }} />
+      <input type="number" aria-label={label} value={draft ?? Math.round(value * 100) / 100} min={min} max={max}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          const v = Number(e.target.value);
+          if (e.target.value.trim() !== '' && !Number.isNaN(v)) onChange(v);
+        }}
+        onBlur={() => setDraft(null)} />
       {suffix && <em>{suffix}</em>}
     </label>
   );
@@ -25,7 +31,7 @@ export function SliderField({ label, value, min, max, step = 1, onChange, format
 }) {
   return (
     <div className="slider-field"><span>{label}</span>
-      <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} />
+      <input type="range" aria-label={label} min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} />
       <b>{format ? format(value) : Math.round(value)}</b>
     </div>
   );
@@ -35,8 +41,8 @@ export function ColorField({ label, value, onChange }: { label: string; value: s
   const [draft, setDraft] = useState<string | null>(null);
   return (
     <label className="color-field"><span>{label}</span>
-      <input type="color" value={hex} onChange={(e) => onChange(e.target.value.toUpperCase())} />
-      <input type="text" value={draft ?? value} spellCheck={false}
+      <input type="color" aria-label={`${label}取色`} value={hex} onChange={(e) => onChange(e.target.value.toUpperCase())} />
+      <input type="text" aria-label={`${label} HEX`} value={draft ?? value} spellCheck={false}
         onChange={(e) => {
           const v = e.target.value.toUpperCase();
           if (!/^#[0-9A-F]{0,6}$/.test(v)) return;
@@ -137,7 +143,7 @@ export function LayerProps({ layer, onPatch, onDuplicate, onDelete, artboard = {
             <input type="range" min={0} max={100} value={Math.round(stop.offset * 100)}
               onChange={(e) => onPatch({ gradientStops: arr.map((x, j) => (j === i ? { ...x, offset: Number(e.target.value) / 100 } : x)) })} />
             <b>{Math.round(stop.offset * 100)}%</b>
-            <button className="mini danger" disabled={arr.length <= 2}
+            <button className="mini danger" title={arr.length <= 2 ? '至少保留 2 个色标' : '删除色标'} aria-label="删除色标" disabled={arr.length <= 2}
               onClick={() => onPatch({ gradientStops: arr.filter((_, j) => j !== i) })}>删</button>
           </div>
         ))}

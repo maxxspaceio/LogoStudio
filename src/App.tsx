@@ -75,6 +75,12 @@ const SHAPES: { type: LayerType; label: string }[] = [
 ];
 
 type RightTab = 'props' | 'system' | 'variants' | 'checks';
+const LAYER_TYPE_LABEL: Record<string, string> = {
+  rect: '矩形', circle: '圆形', blob: '团块', spark: '星芒', ring: '圆环', pill: '胶囊',
+  triangle: '三角', heart: '爱心', leaf: '叶子', wave: '波浪', glyph: '图标', text: '文字',
+  mascot: '吉祥物', svg: 'SVG', element: '元素', path: '路径', polygon: '多边形',
+  star: '星形', arc: '圆弧', line: '直线', image: '图片',
+};
 
 export default function App() {
   const [project, setProject] = useState<Project>(initialProject);
@@ -157,8 +163,14 @@ export default function App() {
   const [elementQuery, setElementQuery] = useState('');
   const [elementCat, setElementCat] = useState('全部');
   const [layerQuery, setLayerQuery] = useState('');
-  const [swapMode, setSwapMode] = useState(true);
+  const [swapMode, setSwapMode] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [viewOpen, setViewOpen] = useState(false);
+  const [drawOpen, setDrawOpen] = useState<boolean | null>(null);
+  const saveRef = useRef<(() => void) | null>(null);
+  const layerClipboardRef = useRef<Layer[]>([]);
+  const toastTimerRef = useRef<number | undefined>(undefined);
+  const manualZoomRef = useRef(false);
   const [variants, setVariants] = useState<Variant[]>([]);
   const [appearance, setAppearance] = useState<Appearance>('default');
   const [msg, setMsg] = useState('');
@@ -274,7 +286,7 @@ export default function App() {
     return () => clearTimeout(t);
   }, [project]);
 
-  const flash = (s: string) => { setMsg(s); setTimeout(() => setMsg(''), 3200); };
+  const flash = (s: string) => { setMsg(s); window.clearTimeout(toastTimerRef.current); toastTimerRef.current = window.setTimeout(() => setMsg(''), 3200); };
 
   const pushRecent = (p: Project) => {
     setRecent((list) => {
@@ -1339,13 +1351,39 @@ export default function App() {
       const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
       const mod = e.metaKey || e.ctrlKey;
       if (e.key === 'Escape' && !typing) {
-        if (helpOpen || guidelinesPreview || sheetPreview || exportOpen) {
-          setHelpOpen(false); setGuidelinesPreview(false); setSheetPreview(false); setExportOpen(false);
+        if (helpOpen || guidelinesPreview || sheetPreview || exportOpen || viewOpen) {
+          setHelpOpen(false); setGuidelinesPreview(false); setSheetPreview(false); setExportOpen(false); setViewOpen(false);
           return;
         }
       }
       if (typing) return; // 输入框内保留原生文本撤销/编辑快捷键
       if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
+      if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); saveRef.current?.(); return; }
+      if (mod && e.key.toLowerCase() === 'o') { e.preventDefault(); fileRef.current?.click(); return; }
+      if (mod && e.key.toLowerCase() === 'a') {
+        e.preventDefault();
+        setSelectedIds(projectRef.current.layers.filter((l) => l.visible).map((l) => l.id));
+        return;
+      }
+      if (mod && !e.altKey && e.key.toLowerCase() === 'c' && selectedIds.length) {
+        e.preventDefault();
+        layerClipboardRef.current = projectRef.current.layers
+          .filter((l) => selectedIds.includes(l.id))
+          .map((l) => JSON.parse(JSON.stringify(l)) as Layer);
+        flash(`已复制 ${layerClipboardRef.current.length} 个图层（Ctrl+V 粘贴）`);
+        return;
+      }
+      if (mod && !e.altKey && e.key.toLowerCase() === 'v' && layerClipboardRef.current.length) {
+        e.preventDefault();
+        const copies = layerClipboardRef.current.map((l) => ({
+          ...JSON.parse(JSON.stringify(l)) as Layer,
+          id: makeLayer(l.type).id, name: `${l.name} 副本`, x: l.x + 36, y: l.y + 36, locked: false,
+        }));
+        mutate((p) => { p.layers.push(...copies); });
+        setSelectedIds(copies.map((l) => l.id));
+        flash(`已粘贴 ${copies.length} 个图层`);
+        return;
+      }
       if (tool === 'pen') {
         if (e.key === 'Escape') { setPenDraft([]); setTool('select'); return; }
         if (e.key === 'Enter') { e.preventDefault(); finishPen(penDraft.length >= 3); return; }
@@ -1413,7 +1451,7 @@ export default function App() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedIds, selectedAnchor, tool, penDraft, helpOpen, guidelinesPreview, sheetPreview, exportOpen]);
+  }, [selectedIds, selectedAnchor, tool, penDraft, helpOpen, guidelinesPreview, sheetPreview, exportOpen, viewOpen]);
 
   /* 演示场景（?demo=...，截图与验收用） */
   const demoDoneRef = useRef(false);
@@ -1553,6 +1591,22 @@ export default function App() {
     setZoom(Math.max(0.35, Math.min(1.6, z)));
   };
 
+  useEffect(() => {
+    fitZoom();
+    const onResize = () => { if (!manualZoomRef.current) fitZoom(); };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project.mode]);
+  useEffect(() => {
+    if (!exportOpen && !viewOpen) return;
+    const onDoc = (e: MouseEvent) => {
+      if (!(e.target as HTMLElement).closest('.export-wrap')) { setExportOpen(false); setViewOpen(false); }
+    };
+    document.addEventListener('mousedown', onDoc);
+    return () => document.removeEventListener('mousedown', onDoc);
+  }, [exportOpen, viewOpen]);
+
   const switchMode = (mode: Project['mode']) => mutate((p) => {
     p.mode = mode;
     if (mode === 'icon') p.bg.transparent = false;
@@ -1690,6 +1744,7 @@ export default function App() {
     dirtyRef.current = false;
     flash('工程 JSON 已保存');
   };
+  useEffect(() => { saveRef.current = saveProjectFile; });
   const openProjectFile = async (file: File) => {
     try {
       const p = validateProject(JSON.parse(await file.text()));
@@ -1772,7 +1827,7 @@ export default function App() {
           <span className="brand-mark" aria-hidden>
             <svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 2 C13.4 8.6 15.4 10.6 22 12 C15.4 13.4 13.4 15.4 12 22 C10.6 15.4 8.6 13.4 2 12 C8.6 10.6 10.6 8.6 12 2 Z" fill="#D92D20" /></svg>
           </span>
-          <div><strong>解构坊 LogoStudio</strong><small>v0.4.0</small></div>
+          <div><strong>解构坊 LogoStudio</strong><small>v0.4.1</small></div>
         </div>
         <input className="project-name" value={project.name} aria-label="工程名"
           onChange={(e) => mutate((p) => { p.name = e.target.value; }, 'rename-project')} />
@@ -1781,24 +1836,17 @@ export default function App() {
             <button key={m} className={project.mode === m ? 'on' : ''} onClick={() => switchMode(m)}>{ARTBOARDS[m].label}</button>
           ))}
         </div>
-        <div className="seg compact" title="工具：V 选择 / P 钢笔 / H 抓手。Shift 点选或拖框多选">
-          <button className={tool === 'select' ? 'on' : ''} onClick={() => { setTool('select'); setPenDraft([]); }}>选择 V</button>
-          <button className={tool === 'pen' ? 'on' : ''} onClick={() => { setTool('pen'); flash('钢笔：点击落锚点，拖动拉手柄，点首锚点或 Enter 闭合，Esc 取消'); }}>钢笔 P</button>
-          <button className={tool === 'hand' ? 'on' : ''} title="抓手：拖动画布平移，双击工具轨复位" onClick={() => setTool('hand')}>抓手 H</button>
-          <button className={tool === 'eyedropper' ? 'on' : ''} title="吸管取色 I：点击画布取色"
-            onClick={() => { setTool('eyedropper'); flash('吸管：点击画布取色'); }}>吸管 I</button>
-        </div>
         <div className="tool-group">
-          <button className="btn icon" title="撤销 Ctrl+Z" disabled={hist.past === 0} onClick={undo}>↩</button>
-          <button className="btn icon" title="重做 Ctrl+Shift+Z" disabled={hist.future === 0} onClick={redo}>↪</button>
+          <button className="btn icon" title="撤销 Ctrl+Z" aria-label="撤销" disabled={hist.past === 0} onClick={undo}>↩</button>
+          <button className="btn icon" title="重做 Ctrl+Shift+Z" aria-label="重做" disabled={hist.future === 0} onClick={redo}>↪</button>
         </div>
         <span className="size-label">{dims.w}×{dims.h}pt</span>
         <div className="tool-group">
-          <button className="btn icon" title="缩小" onClick={() => setZoom((z) => Math.max(0.3, z - 0.1))}>−</button>
+          <button className="btn icon" title="缩小" aria-label="缩小" onClick={() => { manualZoomRef.current = true; setZoom((z) => Math.max(0.3, z - 0.1)); }}>−</button>
           <span className="zoom-label">{Math.round(zoom * 100)}%</span>
-          <button className="btn icon" title="放大" onClick={() => setZoom((z) => Math.min(2.2, z + 0.1))}>+</button>
+          <button className="btn icon" title="放大" aria-label="放大" onClick={() => { manualZoomRef.current = true; setZoom((z) => Math.min(2.2, z + 0.1)); }}>+</button>
           <button className="btn" title="适配窗口" onClick={fitZoom}>适配</button>
-          <button className="btn zoom-extra" title="100% 显示" onClick={() => setZoom(1)}>100%</button>
+          <button className="btn zoom-extra" title="100% 显示" onClick={() => { manualZoomRef.current = true; setZoom(1); }}>100%</button>
           <button className="btn zoom-extra" title="缩放到选中图层并居中" disabled={!selected} onClick={() => {
             if (!selected) return;
             const z = Math.max(0.3, Math.min(2.2, (BASE * 0.8) / Math.max(selected.w, selected.h)));
@@ -1810,47 +1858,39 @@ export default function App() {
             });
           }}>选区</button>
         </div>
-        <div className="tool-group">
-          <button className={`btn toggle${gridMode === 'fine' ? ' on' : ''}`} title={`细网格 ${gridStep}px`}
-            onClick={() => setGridMode(gridMode === 'fine' ? 'off' : 'fine')}>网格</button>
-          <button className={`btn toggle${gridMode === '8x8' ? ' on' : ''}`} title="8×8 构造网格（Apple 建议）"
-            onClick={() => setGridMode(gridMode === '8x8' ? 'off' : '8x8')}>8×8</button>
-          <button className={`btn toggle${showSafe ? ' on' : ''}`} title="安全区" onClick={() => setShowSafe((v) => !v)}>安全区</button>
-          <button className={`btn toggle${guidesShown ? ' on' : ''}`}
-            title="显示/隐藏构造辅助层（快捷键 G 或 Ctrl+;）。普通导出永不包含辅助层，构造图纸始终包含"
-            onClick={toggleGuidesVisible}>构造层{guides.length ? ` ${guides.length}` : ''}</button>
-          <button className={`btn toggle${deconstruct ? ' on' : ''}`}
-            title="解构视图：灰填充 + 黑构造线（强制显示辅助层），再点恢复彩色"
-            onClick={() => setDeconstruct((v) => !v)}>解构视图</button>
-          <button className={`btn toggle${wireframe ? ' on' : ''}`} title="线框/轮廓视图"
-            onClick={() => setWireframe((v) => !v)}>线框</button>
-          <button className={`btn toggle${showRulers ? ' on' : ''}`} title="标尺（从标尺拖出构造线）"
-            onClick={() => setShowRulers((v) => !v)}>标尺</button>
-          <button className={`btn toggle${snapGrid ? ' on' : ''}`} title={`吸附到 ${gridStep}px 网格`}
-            onClick={() => setSnapGrid((v) => !v)}>吸附网格</button>
-          <select className="symmetry-select" value={symmetry} title="对称绘制：新增形状/钢笔自动镜像一份"
-            onChange={(e) => setSymmetry(e.target.value as typeof symmetry)}>
-            <option value="off">对称关</option>
-            <option value="vertical">竖轴对称</option>
-            <option value="horizontal">横轴对称</option>
-          </select>
-          <button className="btn zoom-extra" title="快捷键表（?）" onClick={() => setHelpOpen(true)}>快捷键</button>
+        <div className="export-wrap">
+          <button className="btn" aria-haspopup="menu" aria-expanded={viewOpen} title="视图：网格/安全区/构造层/解构/线框/标尺/吸附/对称"
+            onClick={() => { setViewOpen((v) => !v); setExportOpen(false); }}>视图 ▾</button>
+          {viewOpen && (
+            <div className="export-menu view-menu" role="menu">
+              <button role="menuitemcheckbox" aria-checked={gridMode === 'fine'} onClick={() => setGridMode(gridMode === 'fine' ? 'off' : 'fine')}>{gridMode === 'fine' ? '✓ ' : ''}细网格 {gridStep}px</button>
+              <button role="menuitemcheckbox" aria-checked={gridMode === '8x8'} onClick={() => setGridMode(gridMode === '8x8' ? 'off' : '8x8')}>{gridMode === '8x8' ? '✓ ' : ''}8×8 构造网格</button>
+              <button role="menuitemcheckbox" aria-checked={showSafe} onClick={() => setShowSafe((v) => !v)}>{showSafe ? '✓ ' : ''}安全区</button>
+              <button role="menuitemcheckbox" aria-checked={guidesShown} title="快捷键 G；普通导出永不包含辅助层" onClick={toggleGuidesVisible}>{guidesShown ? '✓ ' : ''}构造辅助层{guides.length ? `（${guides.length}）` : ''} G</button>
+              <button role="menuitemcheckbox" aria-checked={deconstruct} title="灰填充 + 黑构造线" onClick={() => setDeconstruct((v) => !v)}>{deconstruct ? '✓ ' : ''}解构视图</button>
+              <button role="menuitemcheckbox" aria-checked={wireframe} onClick={() => setWireframe((v) => !v)}>{wireframe ? '✓ ' : ''}线框视图</button>
+              <button role="menuitemcheckbox" aria-checked={showRulers} title="从标尺拖出构造线" onClick={() => setShowRulers((v) => !v)}>{showRulers ? '✓ ' : ''}标尺</button>
+              <button role="menuitemcheckbox" aria-checked={snapGrid} onClick={() => setSnapGrid((v) => !v)}>{snapGrid ? '✓ ' : ''}吸附网格 {gridStep}px</button>
+              <span className="export-head">对称绘制（新增形状/钢笔自动镜像）</span>
+              <div className="view-sym-row">
+                {([['off', '关'], ['vertical', '竖轴'], ['horizontal', '横轴']] as const).map(([id, label]) => (
+                  <button key={id} className={symmetry === id ? 'chip on' : 'chip'}
+                    onClick={() => setSymmetry(id)}>{label}</button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
-        <div className="seg compact appearance-seg" title="外观变体预览">
-          {([['default', 'Default'], ['dark', 'Dark'], ['clear', 'Clear'], ['tinted', 'Tinted']] as [Appearance, string][]).map(([id, label]) => (
-            <button key={id} className={appearance === id ? 'on' : ''} title={`${label} 外观预览`} onClick={() => setAppearance(id)}>{label}</button>
-          ))}
-        </div>
+        <button className="btn" title="快捷键表（?）" onClick={() => setHelpOpen(true)}>快捷键</button>
         <div className="spacer" />
-        {msg && <span className="toast">{msg}</span>}
         <button className="btn" title="打开工程 JSON 文件" onClick={() => fileRef.current?.click()}>打开</button>
         <input ref={fileRef} type="file" accept=".json,application/json" hidden
           onChange={(e) => { const f = e.target.files?.[0]; if (f) void openProjectFile(f); e.target.value = ''; }} />
         <button className="btn" title="保存工程 JSON" onClick={saveProjectFile}>保存</button>
         <div className="export-wrap">
-          <button className="btn primary" title="导出菜单：SVG / PNG / 平台资产包 / 交付文件" onClick={() => setExportOpen((v) => !v)}>导出 ▾</button>
+          <button className="btn primary" aria-haspopup="menu" aria-expanded={exportOpen} title="导出菜单：SVG / PNG / 平台资产包 / 交付文件" onClick={() => { setExportOpen((v) => !v); setViewOpen(false); }}>导出 ▾</button>
           {exportOpen && (
-            <div className="export-menu" onMouseLeave={() => setExportOpen(false)}>
+            <div className="export-menu" role="menu">
               <span className="export-head">基础</span>
               <button onClick={() => { exportSvg(); setExportOpen(false); }}>SVG 矢量</button>
               {[1024, 512, 256, 180].map((s) => (
@@ -1884,9 +1924,9 @@ export default function App() {
         </div>
       </header>
 
-      <div className={`workspace${moduleId === 'manual' ? ' with-rail' : ''}`}>
-        {moduleId === 'manual' && (
-          <nav className="tool-rail" aria-label="手工设计工具轨">
+      <div className="workspace with-rail">
+        {(
+          <nav className="tool-rail" aria-label="工具轨">
             <button className={tool === 'select' ? 'rail-btn on' : 'rail-btn'} title="选择 V：点选/Shift 多选/拖框"
               onClick={() => { setTool('select'); setPenDraft([]); }}>选择<span>V</span></button>
             <button className={tool === 'pen' ? 'rail-btn on' : 'rail-btn'} title="钢笔 P：落锚点拖手柄，Enter 闭合"
@@ -1896,7 +1936,9 @@ export default function App() {
               onClick={() => addLayer(makeLayer('text', { name: '文字', x: 262, y: 362, w: 500, h: 300, fillType: 'solid', c1: '#23201B' }))}>文字</button>
             <button className={tool === 'hand' ? 'rail-btn on' : 'rail-btn'} title="抓手 H：拖动画布平移"
               onClick={() => setTool('hand')}>抓手<span>H</span></button>
-            <button className="rail-btn" title="复位画布平移" onClick={() => setPan({ x: 0, y: 0 })}>复位</button>
+            <button className={tool === 'eyedropper' ? 'rail-btn on' : 'rail-btn'} title="吸管 I：点击画布取色，应用到选中图层并加入色板"
+              onClick={() => { setTool('eyedropper'); flash('吸管：点击画布取色'); }}>吸管<span>I</span></button>
+            <button className="rail-btn" title="复位画布平移并适配窗口" onClick={() => { setPan({ x: 0, y: 0 }); manualZoomRef.current = false; fitZoom(); }}>复位</button>
           </nav>
         )}
         <aside className="panel left">
@@ -1949,7 +1991,7 @@ export default function App() {
               <>
                 <label className="check-row">
                   <input type="checkbox" checked={swapMode} onChange={(e) => setSwapMode(e.target.checked)} />
-                  替换选中符号（保留位置与颜色）
+                  点击元素时替换选中符号（保留位置与颜色；关 = 新增图层）
                 </label>
                 <h3>形状与组件</h3>
                 <div className="shape-grid">
@@ -1965,7 +2007,7 @@ export default function App() {
                   ))}
                 </div>
                 <h3>基础元素（{elements.length}）</h3>
-                <input className="search" placeholder="搜索元素：轨道 / orbit / 徽章…" value={elementQuery}
+                <input className="search" aria-label="搜索基础元素" placeholder="搜索元素：轨道 / orbit / 徽章…" value={elementQuery}
                   onChange={(e) => setElementQuery(e.target.value)} />
                 <div className="chips">{elementCategories.map((c) => (
                   <button key={c} className={elementCat === c ? 'chip on' : 'chip'} onClick={() => setElementCat(c)}>{c}</button>
@@ -1985,7 +2027,7 @@ export default function App() {
                 </div>
                 {filteredElements.length === 0 && <p className="hint">没有匹配的元素，换个关键词或分类。</p>}
                 <h3>基础图标库（{glyphs.length}）</h3>
-                <input className="search" placeholder="搜索：相机 / camera / AI…" value={glyphQuery}
+                <input className="search" aria-label="搜索基础图标" placeholder="搜索：相机 / camera / AI…" value={glyphQuery}
                   onChange={(e) => setGlyphQuery(e.target.value)} />
                 <div className="glyph-grid">
                   {filteredGlyphs.map((g) => (
@@ -2064,7 +2106,7 @@ export default function App() {
             )}
             {leftTab === 'layers' && (
               <>
-                <p className="hint">从上到下为顶层到顶层之下。Shift 点选多选，画布拖框也可多选。</p>
+                <p className="hint">列表上方是顶层。Shift 点选多选，画布拖框也可多选；悬停图层行显示排序/复制/删除。</p>
                 <div className="layer-search">
                   <input className="search" placeholder="搜索图层：名称 / 类型（text、path…）" value={layerQuery}
                     aria-label="搜索图层" onChange={(e) => setLayerQuery(e.target.value)} />
@@ -2078,23 +2120,28 @@ export default function App() {
                 <div className="layer-list">
                   {visibleLayerRows.map((l) => (
                     <div key={l.id} className={`layer-row${selectedIds.includes(l.id) ? ' on' : ''}${l.visible ? '' : ' hidden-layer'}`}
+                      tabIndex={0} role="button" aria-pressed={selectedIds.includes(l.id)} aria-label={`图层 ${l.name}`}
+                      onKeyDown={(e) => {
+                        if (e.target !== e.currentTarget) return;
+                        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedId(l.id); setSelectedAnchor(null); }
+                      }}
                       onClick={(e) => {
                         if (e.shiftKey) setSelectedIds((ids) => (ids.includes(l.id) ? ids.filter((i) => i !== l.id) : [...ids, l.id]));
                         else setSelectedId(l.id);
                         setSelectedAnchor(null);
                       }}>
-                      <span className="layer-type">{l.type}</span>
+                      <span className="layer-type">{LAYER_TYPE_LABEL[l.type] ?? l.type}</span>
                       <input className="layer-name" value={l.name} aria-label="图层名"
                         onClick={(e) => e.stopPropagation()}
                         onChange={(e) => patchLayer(l.id, { name: e.target.value }, `rename-${l.id}`)} />
-                      <button className="mini" title="上移一层" onClick={(e) => { e.stopPropagation(); moveLayerOrder(l.id, 1); }}>↑</button>
-                      <button className="mini" title="下移一层" onClick={(e) => { e.stopPropagation(); moveLayerOrder(l.id, -1); }}>↓</button>
-                      <button className="mini" title={l.visible ? '隐藏' : '显示'}
+                      <button className="mini layer-act" title="上移一层" aria-label="上移一层" onClick={(e) => { e.stopPropagation(); moveLayerOrder(l.id, 1); }}>↑</button>
+                      <button className="mini layer-act" title="下移一层" aria-label="下移一层" onClick={(e) => { e.stopPropagation(); moveLayerOrder(l.id, -1); }}>↓</button>
+                      <button className="mini" title={l.visible ? '隐藏图层' : '显示图层'} aria-label={l.visible ? '隐藏图层' : '显示图层'}
                         onClick={(e) => { e.stopPropagation(); patchLayer(l.id, { visible: !l.visible }); }}>{l.visible ? '显' : '隐'}</button>
-                      <button className="mini" title={l.locked ? '解锁' : '锁定'}
+                      <button className="mini" title={l.locked ? '解锁图层' : '锁定图层'} aria-label={l.locked ? '解锁图层' : '锁定图层'}
                         onClick={(e) => { e.stopPropagation(); patchLayer(l.id, { locked: !l.locked }); }}>{l.locked ? '锁' : '开'}</button>
-                      <button className="mini" title="复制 Ctrl+D" onClick={(e) => { e.stopPropagation(); duplicateLayer(l.id); }}>复</button>
-                      <button className="mini danger" title="删除" onClick={(e) => { e.stopPropagation(); deleteLayer(l.id); }}>删</button>
+                      <button className="mini layer-act" title="复制 Ctrl+D" aria-label="复制图层" onClick={(e) => { e.stopPropagation(); duplicateLayer(l.id); }}>复</button>
+                      <button className="mini danger layer-act" title="删除图层（可撤销）" aria-label="删除图层" onClick={(e) => { e.stopPropagation(); deleteLayer(l.id); }}>删</button>
                     </div>
                   ))}
                   {project.layers.length === 0 && (
@@ -2105,7 +2152,7 @@ export default function App() {
                   )}
                 </div>
                 <div className="layer-row bg-row" onClick={() => setSelectedId(null)}>
-                  <span className="layer-type">bg</span>
+                  <span className="layer-type">背景</span>
                   <span className="layer-name-static">背景（点选编辑）{project.bg.transparent ? ' · 透明' : ''}</span>
                   <span className="swatch" style={{ background: project.bg.transparent ? 'repeating-conic-gradient(#ddd 0 25%, #fff 0 50%) 0 0/10px 10px' : `linear-gradient(135deg, ${project.bg.c1}, ${project.bg.c2})` }} />
                 </div>
@@ -2266,7 +2313,7 @@ export default function App() {
               onDrop={(e) => {
                 e.preventDefault();
                 const f = e.dataTransfer.files?.[0];
-                if (f && f.type.startsWith('image/')) void loadTraceImage(f);
+                if (f && f.type.startsWith('image/')) placeImageFile(f);
               }}>
               <div className="board-svg" style={{ borderRadius: (deconstruct ? 0 : project.mode === 'icon' ? project.bg.radius : 0) * scale }}
                 dangerouslySetInnerHTML={{ __html: canvasSvg }} />
@@ -2442,10 +2489,10 @@ export default function App() {
               <span className="platform-badge">{dims.w}×{dims.h}{project.bg.transparent ? ' · 透明' : ''}</span>
             </div>
             <span className="preview-label">小尺寸检查</span>
-            {[180, 120, 64, 32].map((s) => (
-              <figure key={s} className="preview-item">
+            {([[180, 44], [120, 40], [64, 32], [32, 16]] as const).map(([s, shown]) => (
+              <figure key={s} className="preview-item" title={`${s}px 导出尺寸的缩小预览（显示 ${shown}px）`}>
                 <span className="preview-chip light">
-                  <span className="masked" style={{ width: Math.min(s, 44), height: Math.min(s, 44) }}
+                  <span className="masked" style={{ width: shown, height: shown }}
                     dangerouslySetInnerHTML={{ __html: svg }} />
                 </span>
                 <figcaption>{s}px</figcaption>
@@ -2480,7 +2527,7 @@ export default function App() {
 
         <aside className="panel right">
           <nav className="tabs">
-            {([['props', '属性'], ['system', '设计系统'], ['variants', '概念变体'], ['checks', '验收']] as [RightTab, string][]).map(([id, label]) => (
+            {([['props', '属性'], ['system', '设计系统'], ['variants', '变体快照'], ['checks', '验收']] as [RightTab, string][]).map(([id, label]) => (
               <button key={id} className={rightTab === id ? 'tab on' : 'tab'} title={label} onClick={() => setRightTab(id)}>
                 {label}{id === 'checks' && checks.some((c) => c.status === 'warn') ? ` (${checks.filter((c) => c.status === 'warn').length})` : ''}
               </button>
@@ -2488,12 +2535,12 @@ export default function App() {
           </nav>
           <div className="panel-body">
             {rightTab === 'props' && (
-              <section className="draw-panel">
-                <h3>绘制操作{selectedIds.length > 1 ? ` · 已选 ${selectedIds.length} 个图层` : selected ? ` · ${selected.name}` : ''}</h3>
+              <details className="draw-panel" open={drawOpen ?? selectedIds.length >= 2} onToggle={(e) => setDrawOpen((e.target as HTMLDetailsElement).open)}>
+                <summary className="draw-summary">绘制操作{selectedIds.length > 1 ? ` · 已选 ${selectedIds.length} 个图层` : selected ? ` · ${selected.name}` : '（布尔/对齐/镜像…）'}</summary>
                 <p className="hint">Shift 点选/拖框多选；钢笔 P 落锚点拖手柄；锚点 Alt+点击切换平滑/尖角，双击路径段加锚点，Delete 删锚点。</p>
                 <div className="draw-grid" title="布尔运算（差集=顶层主体减其余；挖负形时把挖洞形放主体下层）">
                   {(Object.keys(BOOLEAN_LABELS) as BooleanOp[]).map((op) => (
-                    <button key={op} className="btn small" disabled={selectedIds.length < 2}
+                    <button key={op} className="btn small" disabled={selectedIds.length < 2} title={selectedIds.length < 2 ? '先 Shift 点选或拖框选中至少 2 个图层' : BOOLEAN_LABELS[op]}
                       onClick={() => void runBoolean(op)}>{BOOLEAN_LABELS[op]}</button>
                   ))}
                 </div>
@@ -2544,8 +2591,8 @@ export default function App() {
                   <button className="btn small" disabled={!selectedIds.length} onClick={() => runAlign('bottom', '底')}>底对齐</button>
                 </div>
                 <div className="draw-grid">
-                  <button className="btn small" disabled={selectedIds.length < 3} onClick={() => runDistribute('x')}>水平分布</button>
-                  <button className="btn small" disabled={selectedIds.length < 3} onClick={() => runDistribute('y')}>垂直分布</button>
+                  <button className="btn small" disabled={selectedIds.length < 3} title={selectedIds.length < 3 ? '分布需要至少 3 个图层' : '水平等距分布'} onClick={() => runDistribute('x')}>水平分布</button>
+                  <button className="btn small" disabled={selectedIds.length < 3} title={selectedIds.length < 3 ? '分布需要至少 3 个图层' : '垂直等距分布'} onClick={() => runDistribute('y')}>垂直分布</button>
                   <button className="btn small" disabled={!selectedIds.length} onClick={() => runMirrorCopy('vertical')}>竖轴镜像复制</button>
                   <button className="btn small" disabled={!selectedIds.length} onClick={() => runMirrorCopy('horizontal')}>横轴镜像复制</button>
                 </div>
@@ -2585,7 +2632,7 @@ export default function App() {
                     <button className="btn small danger" onClick={deleteSelected}>删除所选</button>
                   </div>
                 )}
-              </section>
+              </details>
             )}
             {rightTab === 'props' && (selectedIds.length > 1 ? (
               <section>
@@ -2594,7 +2641,7 @@ export default function App() {
                 <div className="layer-list">
                   {selectedLayers.map((l) => (
                     <div key={l.id} className="layer-row on">
-                      <span className="layer-type">{l.type}</span>
+                      <span className="layer-type">{LAYER_TYPE_LABEL[l.type] ?? l.type}</span>
                       <span className="layer-name-static">{l.name}</span>
                     </div>
                   ))}
@@ -2625,7 +2672,7 @@ export default function App() {
                     <SliderField label="渐变角度" value={project.bg.angle} min={0} max={360}
                       onChange={(v) => mutate((p) => { p.bg.angle = v; }, 'bg-angle')} format={(v) => `${Math.round(v)}°`} />
                   </>}
-                  <SliderField label="Squircle 圆角" value={project.bg.radius} min={0} max={480}
+                  <SliderField label="背景圆角" value={project.bg.radius} min={0} max={480}
                     onChange={(v) => mutate((p) => { p.bg.radius = v; }, 'bg-radius')} />
                   <div className="chips">{radiusTokens.map((r) => (
                     <button key={r} className={project.bg.radius === r ? 'chip on' : 'chip'}
@@ -2636,7 +2683,7 @@ export default function App() {
             ))}
             {rightTab === 'system' && (
               <section>
-                <h3>全局色板 Swatches</h3>
+                <h3>全局色板</h3>
                 <p className="hint">点色块应用到选中图层并建立引用；改色板颜色会传播到所有引用图层。CMYK 为近似换算；Pantone 为专有数据不提供色号。</p>
                 <div className="swatch-list">
                   {(project.swatches ?? []).map((sw) => (
@@ -2753,7 +2800,7 @@ export default function App() {
                   ))}
                   {snapshots.length === 0 && <p className="hint">暂无快照。重要节点点「保存当前快照」留一版。</p>}
                 </div>
-                <h3>概念变体 Concept variants</h3>
+                <h3>概念变体</h3>
                 <p className="hint">从当前设计一键生成 6 个变体（配色 + 效果 + 背景），点选应用，可撤销。</p>
                 <button className="btn primary wide" onClick={() => setVariants(generateVariants(projectRef.current))}>生成 6 个变体</button>
                 <div className="variant-grid">
@@ -2826,9 +2873,10 @@ export default function App() {
           </div>
         </aside>
       </div>
+      {msg && <div className="toast-fixed" role="status" aria-live="polite">{msg}</div>}
       {helpOpen && (
         <div className="sheet-preview-backdrop" onClick={() => setHelpOpen(false)}>
-          <div className="sheet-preview help-modal" onClick={(e) => e.stopPropagation()}>
+          <div className="sheet-preview help-modal" role="dialog" aria-modal="true" aria-label="键盘快捷键" onClick={(e) => e.stopPropagation()}>
             <div className="sheet-preview-head"><b>键盘快捷键</b>
               <span className="hint">撤销历史 {hist.past} 步可撤销 / {hist.future} 步可重做；命名版本见「变体」页快照</span>
               <button className="btn small" onClick={() => setHelpOpen(false)}>关闭</button></div>
@@ -2849,7 +2897,9 @@ export default function App() {
                 ['Alt+点击锚点', '平滑/尖角切换'],
                 ['双击路径段', '插入锚点'],
                 ['Enter / Esc（钢笔）', '闭合路径 / 取消'],
-                ['Ctrl+V', '粘贴 SVG 或图片为图层'],
+                ['Ctrl+S / Ctrl+O', '保存工程 JSON / 打开工程'],
+                ['Ctrl+A', '全选可见图层'],
+                ['Ctrl+C / Ctrl+V', '复制 / 粘贴图层（无复制时粘贴剪贴板 SVG/图片）'],
                 ['?', '打开本表'],
               ] as [string, string][]).map(([key, desc]) => (
                 <div key={key} className="help-row"><kbd>{key}</kbd><span>{desc}</span></div>
@@ -2860,7 +2910,7 @@ export default function App() {
       )}
       {guidelinesPreview && (
         <div className="sheet-preview-backdrop" onClick={() => setGuidelinesPreview(false)}>
-          <div className="sheet-preview guidelines-modal" onClick={(e) => e.stopPropagation()}>
+          <div className="sheet-preview guidelines-modal" role="dialog" aria-modal="true" aria-label="品牌规范预览" onClick={(e) => e.stopPropagation()}>
             <div className="sheet-preview-head"><b>品牌规范预览</b>
               <span className="hint">主标志/变体/安全区/品牌色/字体/构造图/错误用法</span>
               <button className="btn small" onClick={exportGuidelines}>导出 HTML</button>
@@ -2872,7 +2922,7 @@ export default function App() {
       )}
       {sheetPreview && (
         <div className="sheet-preview-backdrop" onClick={() => setSheetPreview(false)}>
-          <div className="sheet-preview" onClick={(e) => e.stopPropagation()}>
+          <div className="sheet-preview" role="dialog" aria-modal="true" aria-label="构造图纸预览" onClick={(e) => e.stopPropagation()}>
             <div className="sheet-preview-head">
               <b>构造图纸预览</b>
               <span className="hint">辅助层始终包含在图纸中；普通 PNG/SVG 导出永不包含</span>

@@ -183,7 +183,7 @@ export function AutoPanel({ onLoad, onMarkSelected, flash }: {
         <button className="btn" onClick={() => { const s2 = seed + 1; setSeed(s2); setPrimary(palettes[s2 % palettes.length].c2); }}>随机配色</button>
       </div>
       <div className="seg">
-        {([['icon', 'App 图标'], ['logo', '标志'], ['horizontal', '横版'], ['vertical', '竖版']] as const).map(([id, label]) => (
+        {([['icon', 'App 图标'], ['logo', 'Logo 标志'], ['horizontal', '横版'], ['vertical', '竖版']] as const).map(([id, label]) => (
           <button key={id} className={mode === id ? 'on' : ''} onClick={() => setMode(id)}>{label}</button>
         ))}
       </div>
@@ -427,7 +427,7 @@ export function InspirationPanel({ onApplyPalette, onApplyStyle, onGenerate, fla
     <section>
       <h3>灵感库</h3>
       <p className="hint">案例版权归原作者，点击查看原作；预览为我们自己的模板/配色示意，不打包他人作品图。</p>
-      <input className="search" placeholder="搜索案例 / 标签…" value={query} onChange={(e) => setQuery(e.target.value)} />
+      <input className="search" aria-label="搜索灵感案例" placeholder="搜索案例 / 标签…" value={query} onChange={(e) => setQuery(e.target.value)} />
       <div className="chips">
         {['全部', '作者案例', '案例库', '风格卡', '我的收藏'].map((c) => (
           <button key={c} className={filter === c ? 'chip on' : 'chip'} onClick={() => setFilter(c)}>{c}</button>
@@ -564,7 +564,7 @@ export function SpecPanel({ onApplyPreset, flash }: {
   return (
     <section>
       <h3>设计系统规范库</h3>
-      <input className="search" placeholder="搜索系统 / 出品方 / 标签…" value={query} onChange={(e) => setQuery(e.target.value)} />
+      <input className="search" aria-label="搜索设计系统规范" placeholder="搜索系统 / 出品方 / 标签…" value={query} onChange={(e) => setQuery(e.target.value)} />
       <div className="chips">{specCategories.map((c) => (
         <button key={c} className={cat === c ? 'chip on' : 'chip'} onClick={() => setCat(c)}>{c}</button>
       ))}
@@ -660,7 +660,7 @@ export function ShowcasePanel({ project, flash, onSheetPreview, onSheetSvg, onSh
 
   return (
     <section>
-      <h3>展示 Showcase</h3>
+      <h3>案例展示</h3>
       <label className="stack-field"><span>产品类型（推荐背景）</span>
         <input value={industry} onChange={(e) => setIndustry(e.target.value)} /></label>
       <p className="hint">推荐：{recommended.map((id) => showcaseBgs.find((b) => b.id === id)?.name).join(' / ')}</p>
