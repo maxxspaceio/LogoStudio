@@ -8,8 +8,8 @@
   --line: #e3dac8;
   --dark: #17181f;
   --dark-2: #23242c;
-  --accent: #65a30d;
-  --accent-deep: #3f6212;
+  --accent: #d92d20;
+  --accent-deep: #b42318;
   --danger: #dc2626;
   --radius-panel: 18px;
   --radius-inner: 12px;
@@ -44,7 +44,7 @@
 .zoom-label { min-width: 44px; text-align: center; font-size: 12px; color: var(--muted); }
 .spacer { flex: 1; }
 .toast {
-  font-size: 12px; color: var(--accent-deep); background: #eef7dc; border: 1px solid #d3e8ae;
+  font-size: 12px; color: var(--accent-deep); background: #fdecea; border: 1px solid #f3c6c0;
   padding: 6px 10px; border-radius: 999px;
 }
 
@@ -63,7 +63,7 @@
 .btn.icon { width: 32px; height: 32px; padding: 0; display: grid; place-items: center; font-size: 15px; }
 .btn.small { padding: 4px 9px; font-size: 12px; border-radius: 8px; }
 .btn.wide { width: 100%; margin: 6px 0; }
-.btn.toggle.on { background: linear-gradient(180deg, #eef7dc, #dcefc0); border-color: #b9d98a; color: var(--accent-deep); }
+.btn.toggle.on { background: linear-gradient(180deg, #fdf0ee, #fadcd8); border-color: #eda9a2; color: var(--accent-deep); }
 .btn.danger { color: var(--danger); }
 .export-wrap { position: relative; }
 .export-menu {
@@ -122,8 +122,8 @@
 .grid-overlay {
   position: absolute; inset: 0; pointer-events: none;
   background-image:
-    linear-gradient(rgba(101,163,13,.35) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(101,163,13,.35) 1px, transparent 1px);
+    linear-gradient(rgba(217,45,32,.32) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(217,45,32,.32) 1px, transparent 1px);
 }
 .safe-overlay {
   position: absolute; pointer-events: none; border: 1.5px dashed rgba(220,38,38,.65);
@@ -271,7 +271,7 @@
   border: 1px solid var(--line); border-radius: var(--radius-inner);
   background: linear-gradient(180deg, #fff, #f6f1e7); box-shadow: var(--shadow-soft); color: #3a3f4a;
 }
-.glyph-btn:hover { color: var(--accent-deep); border-color: #c9dfa4; }
+.glyph-btn:hover { color: var(--accent-deep); border-color: #eda9a2; }
 .glyph-btn span { font-size: 10.5px; color: var(--muted); }
 
 /* 图层 */
@@ -383,3 +383,13 @@
   .project-name { width: 108px; }
   .toolbar .btn { padding: 6px 8px; font-size: 12.5px; }
 }
+
+/* IP 吉祥物方向卡 */
+.swatch { display: inline-block; width: 12px; height: 12px; border-radius: 4px; margin-right: 6px; vertical-align: -2px; border: 1px solid rgba(35,32,27,.18); }
+.direction-list { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
+.direction-card { display: grid; grid-template-columns: 84px 1fr; gap: 10px; align-items: center; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius-inner); background: #fffdf8; }
+.direction-card.selected { outline: 2px solid var(--accent); outline-offset: -1px; }
+.direction-card b { font-size: 13px; }
+.direction-thumb { border: 0; background: transparent; padding: 0; cursor: pointer; border-radius: 10px; }
+.direction-thumb .masked { display: block; border-radius: 18px; overflow: hidden; line-height: 0; }
+.direction-thumb svg { width: 84px; height: 84px; display: block; }
