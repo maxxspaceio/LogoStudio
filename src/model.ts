@@ -22,6 +22,8 @@ export interface PathAnchor {
 
 export type FaceEyes = 'round' | 'happy' | 'wink' | 'sleepy' | 'star' | 'pill' | 'dot' | 'halflid' | 'brows';
 export type FaceMouth = 'smile' | 'open' | 'cat' | 'flat' | 'o';
+/** 文字路径：none/缺省=普通直排；arc-up 向上拱、arc-down 向下拱、circle 沿整圆排布。 */
+export type TextPathKind = 'none' | 'arc-up' | 'arc-down' | 'circle';
 
 export interface Layer {
   id: string;
@@ -48,6 +50,8 @@ export interface Layer {
   fillType: 'solid' | 'gradient';
   c1: string; c2: string; angle: number;
   strokeColor: string; strokeWidth: number;
+  /** 渐变描边：true 时描边用图层渐变（c1→c2 / gradientStops）而非 strokeColor */
+  strokeGradient?: boolean;
   /** 圆角（rect）/ 环厚度（ring） */
   radius: number;
   shadowBlur: number; shadowY: number; shadowOpacity: number; shadowColor: string;
@@ -62,6 +66,10 @@ export interface Layer {
   // text
   text?: string; fontSize?: number; fontWeight?: number; fontFamily?: string; letterSpacing?: number;
   lineHeight?: number; textAlign?: 'left' | 'center' | 'right';
+  /** 文字沿路径排布（仅 text 图层）；缺省/'none'=直排 */
+  textPath?: TextPathKind;
+  /** 路径半径 = 图层宽度的百分比，缺省 50，合法范围 10–200 */
+  textPathRadius?: number;
   // mascot face
   eyes?: FaceEyes; mouth?: FaceMouth; cheeks?: boolean;
   // raw svg (AI 载入)
@@ -248,6 +256,7 @@ function sanitizeLayer(raw: unknown, seen: Set<string>): Layer | null {
     fillType: r.fillType === 'solid' ? 'solid' : 'gradient',
     c1: normalizeHex(r.c1, base.c1), c2: normalizeHex(r.c2, base.c2), angle: fin(r.angle, base.angle, -3600, 3600),
     strokeColor: normalizeHex(r.strokeColor, base.strokeColor), strokeWidth: fin(r.strokeWidth, 0, 0, 2000),
+    strokeGradient: r.strokeGradient === true ? true : undefined,
     radius: fin(r.radius, base.radius, 0, 2000),
     shadowBlur: fin(r.shadowBlur, 0, 0, 2000), shadowY: fin(r.shadowY, 0, -2000, 2000),
     shadowOpacity: fin(r.shadowOpacity, base.shadowOpacity, 0, 1), shadowColor: normalizeHex(r.shadowColor, '#000000'),
@@ -262,6 +271,9 @@ function sanitizeLayer(raw: unknown, seen: Set<string>): Layer | null {
     letterSpacing: r.letterSpacing === undefined ? base.letterSpacing : fin(r.letterSpacing, 0, -500, 500),
     lineHeight: r.lineHeight === undefined ? base.lineHeight : fin(r.lineHeight, 1.15, 0.5, 4),
     textAlign: ['left','center','right'].includes(r.textAlign ?? '') ? r.textAlign : base.textAlign,
+    textPath: (['none', 'arc-up', 'arc-down', 'circle'] as const).includes(r.textPath as TextPathKind)
+      ? r.textPath : undefined,
+    textPathRadius: r.textPathRadius === undefined ? undefined : fin(r.textPathRadius, 50, 10, 200),
     eyes: r.eyes, mouth: r.mouth, cheeks: r.cheeks === true,
     svgInner: r.type === 'svg' ? sanitizeSvgInner(r.svgInner) : undefined,
     pathAnchors: anchors?.length ? anchors : undefined,
@@ -433,6 +445,44 @@ function gradientDef(id: string, c1: string, c2: string, angle: number): string 
   return `<linearGradient id="${id}" x1="${n(x1)}" y1="${n(y1)}" x2="${n(x2)}" y2="${n(y2)}"><stop offset="0" stop-color="${safeColor(c1)}"/><stop offset="1" stop-color="${safeColor(c2)}"/></linearGradient>`;
 }
 
+/** 图层自身渐变（c1→c2 / gradientStops，含径向）的 def，填充与渐变描边共用。 */
+function layerGradientDef(id: string, l: Layer): string {
+  const stops = l.gradientStops?.length
+    ? [...l.gradientStops].sort((a, b) => a.offset - b.offset)
+    : [{ offset: 0, color: l.c1 }, { offset: 1, color: l.c2 }];
+  const stopSvg = stops.map((st) =>
+    `<stop offset="${n(Math.min(1, Math.max(0, st.offset)))}" stop-color="${safeColor(st.color)}"/>`).join('');
+  if (l.gradientType === 'radial') return `<radialGradient id="${id}">${stopSvg}</radialGradient>`;
+  if (!l.gradientStops?.length) return gradientDef(id, l.c1, l.c2, l.angle);
+  const rad = ((l.angle - 90) * Math.PI) / 180;
+  const x1 = 0.5 - Math.cos(rad) / 2, y1 = 0.5 - Math.sin(rad) / 2;
+  const x2 = 0.5 + Math.cos(rad) / 2, y2 = 0.5 + Math.sin(rad) / 2;
+  return `<linearGradient id="${id}" x1="${n(x1)}" y1="${n(y1)}" x2="${n(x2)}" y2="${n(y2)}">${stopSvg}</linearGradient>`;
+}
+
+/**
+ * 文字路径的 path d（图层局部坐标 0..w / 0..h），供序列化与 UI 预览共用。
+ * radiusPercent = 半径占图层宽度的百分比（缺省 50，钳制 10–200）：
+ * arc-up/arc-down 以图层宽为弦（半径小于半宽时弦同步收窄为直径），
+ * 默认半径=半宽即半圆；半径越大弧越平。弧在盒内垂直居中。
+ * circle 为整圆（两段弧），从底部起笔顺时针，使 textPath 的
+ * startOffset=50% 恰落在顶部居中（徽章式环绕文字）。
+ */
+export function textPathD(w: number, h: number, kind: Exclude<TextPathKind, 'none'>, radiusPercent = 50): string {
+  const pct = Number.isFinite(radiusPercent) ? Math.min(200, Math.max(10, radiusPercent)) : 50;
+  const r = Math.max(1, (w * pct) / 100);
+  const cx = w / 2, cy = h / 2;
+  if (kind === 'circle') {
+    return `M${n(cx)} ${n(cy + r)} A${n(r)} ${n(r)} 0 1 1 ${n(cx)} ${n(cy - r)} A${n(r)} ${n(r)} 0 1 1 ${n(cx)} ${n(cy + r)}`;
+  }
+  const halfChord = Math.min(w / 2, r);
+  const sagitta = r - Math.sqrt(Math.max(0, r * r - halfChord * halfChord));
+  const up = kind === 'arc-up';
+  const chordY = up ? cy + sagitta / 2 : cy - sagitta / 2;
+  // 左→右：sweep=1 向上拱（arc-up），sweep=0 向下拱（arc-down，字顶朝圆心）
+  return `M${n(cx - halfChord)} ${n(chordY)} A${n(r)} ${n(r)} 0 0 ${up ? 1 : 0} ${n(cx + halfChord)} ${n(chordY)}`;
+}
+
 /** 单位路径（100×100），渲染时缩放至图层盒。 */
 export const UNIT_PATHS: Partial<Record<LayerType, string>> = {
   blob: 'M50 3 C74 1 95 20 97 45 C99 71 84 95 58 98 C33 101 7 88 3.5 62 C0 37 15 9 38 4.5 C42 3.7 46 3.1 50 3 Z',
@@ -563,24 +613,29 @@ export function roundedRectPath(w: number, h: number, radii: [number, number, nu
     + `V${n(tl)} A${n(tl)} ${n(tl)} 0 0 1 ${n(tl)} 0 Z`;
 }
 
+let textPathSeq = 0;
 export function serializeLayer(l: Layer, defs: string[], prefix = ''): string {
   if (!l.visible) return '';
   const gid = `${prefix}g-${l.id}`;
   const paint = l.fillNone ? 'none' : l.fillType === 'gradient' ? `url(#${gid})` : safeColor(l.c1);
-  if (!l.fillNone && l.fillType === 'gradient') {
-    const stops = l.gradientStops?.length
-      ? [...l.gradientStops].sort((a, b) => a.offset - b.offset)
-      : [{ offset: 0, color: l.c1 }, { offset: 1, color: l.c2 }];
-    const stopSvg = stops.map((st) => `<stop offset="${n(Math.min(1, Math.max(0, st.offset)))}" stop-color="${safeColor(st.color)}"/>`).join('');
-    if (l.gradientType === 'radial') defs.push(`<radialGradient id="${gid}">${stopSvg}</radialGradient>`);
-    else if (l.gradientStops?.length) {
-      const rad = ((l.angle - 90) * Math.PI) / 180;
-      const x1 = 0.5 - Math.cos(rad) / 2, y1 = 0.5 - Math.sin(rad) / 2;
-      const x2 = 0.5 + Math.cos(rad) / 2, y2 = 0.5 + Math.sin(rad) / 2;
-      defs.push(`<linearGradient id="${gid}" x1="${n(x1)}" y1="${n(y1)}" x2="${n(x2)}" y2="${n(y2)}">${stopSvg}</linearGradient>`);
-    } else defs.push(gradientDef(gid, l.c1, l.c2, l.angle));
+  const hasFillGradient = !l.fillNone && l.fillType === 'gradient';
+  if (hasFillGradient) defs.push(layerGradientDef(gid, l));
+  // 渐变描边：填充已是渐变则复用同一 def；否则（纯色/无填充）另建 sg- 渐变 def。
+  // arc/line/ring 与描边型 glyph 的主体本身就是 stroke，即使 strokeWidth=0 也要上渐变。
+  const strokeIsBody = l.type === 'arc' || l.type === 'line' || l.type === 'ring'
+    || (l.type === 'glyph' && !glyphById(l.glyphId ?? 'sparkles').fill);
+  let strokePaint = safeColor(l.strokeColor);
+  if (l.strokeGradient && (l.strokeWidth > 0 || strokeIsBody)) {
+    if (hasFillGradient) strokePaint = `url(#${gid})`;
+    else {
+      const sgid = `${prefix}sg-${l.id}`;
+      defs.push(layerGradientDef(sgid, l));
+      strokePaint = `url(#${sgid})`;
+    }
   }
-  const stroke = l.strokeWidth > 0 ? ` stroke="${safeColor(l.strokeColor)}" stroke-width="${n(l.strokeWidth)}" stroke-linejoin="round"` : '';
+  const stroke = l.strokeWidth > 0 ? ` stroke="${strokePaint}" stroke-width="${n(l.strokeWidth)}" stroke-linejoin="round"` : '';
+  // 主体即描边的图层（arc/line/ring/描边 glyph）：渐变描边开启时主体走渐变，否则维持填充色
+  const bodyStrokePaint = l.strokeGradient ? strokePaint : paint;
   const cx = l.x + l.w / 2, cy = l.y + l.h / 2;
   const transform = `translate(${n(cx)} ${n(cy)}) rotate(${n(l.rotation)}) scale(${l.flipX ? -1 : 1} ${l.flipY ? -1 : 1}) translate(${n(-l.w / 2)} ${n(-l.h / 2)})`;
   let filter = '';
@@ -609,12 +664,12 @@ export function serializeLayer(l: Layer, defs: string[], prefix = ''): string {
       clipShape = body; break;
     case 'arc': {
       const sw = Math.max(6, l.strokeWidth || 36);
-      body = `<path d="${arcPath(l.w, l.h, sw)}" fill="none" stroke="${paint}" stroke-width="${n(sw)}" stroke-linecap="round"/>`;
+      body = `<path d="${arcPath(l.w, l.h, sw)}" fill="none" stroke="${bodyStrokePaint}" stroke-width="${n(sw)}" stroke-linecap="round"/>`;
       break;
     }
     case 'line': {
       const sw = Math.max(4, l.strokeWidth || 24);
-      body = `<line x1="0" y1="${n(l.h / 2)}" x2="${n(l.w)}" y2="${n(l.h / 2)}" stroke="${paint}" stroke-width="${n(sw)}" stroke-linecap="round"/>`;
+      body = `<line x1="0" y1="${n(l.h / 2)}" x2="${n(l.w)}" y2="${n(l.h / 2)}" stroke="${bodyStrokePaint}" stroke-width="${n(sw)}" stroke-linecap="round"/>`;
       break;
     }
     case 'image':
@@ -631,7 +686,7 @@ export function serializeLayer(l: Layer, defs: string[], prefix = ''): string {
       clipShape = body; break;
     case 'ring': {
       const t = Math.max(1, Math.min(Math.max(1, l.radius), Math.max(1, Math.min(l.w, l.h) - 2)));
-      body = `<ellipse cx="${n(l.w / 2)}" cy="${n(l.h / 2)}" rx="${n(l.w / 2 - t / 2)}" ry="${n(l.h / 2 - t / 2)}" fill="none" stroke="${paint}" stroke-width="${n(t)}"/>`;
+      body = `<ellipse cx="${n(l.w / 2)}" cy="${n(l.h / 2)}" rx="${n(l.w / 2 - t / 2)}" ry="${n(l.h / 2 - t / 2)}" fill="none" stroke="${bodyStrokePaint}" stroke-width="${n(t)}"/>`;
       break;
     }
     case 'glyph': {
@@ -639,11 +694,22 @@ export function serializeLayer(l: Layer, defs: string[], prefix = ''): string {
       const sw = Math.max(0.8, Math.min(4.5, (l.strokeWidth || 46) * 24 / Math.max(l.w, 1)));
       const attrs = g.fill
         ? `fill="${paint}"`
-        : `fill="none" stroke="${paint}" stroke-width="${n(sw)}" stroke-linecap="round" stroke-linejoin="round"`;
+        : `fill="none" stroke="${bodyStrokePaint}" stroke-width="${n(sw)}" stroke-linecap="round" stroke-linejoin="round"`;
       body = `<g transform="scale(${n(l.w / 24)} ${n(l.h / 24)})"><path d="${g.d}" ${attrs}/></g>`;
       break;
     }
     case 'text': {
+      const fontAttrs = `font-family="${esc(fontFamilyOf(l.fontFamily))}" font-size="${n(l.fontSize ?? 320)}" font-weight="${l.fontWeight ?? 800}" letter-spacing="${n(l.letterSpacing ?? 0)}" fill="${paint}"${stroke}`;
+      if (l.textPath && l.textPath !== 'none') {
+        // 沿路径排布：多行合并为单行（空格连接），startOffset 50% + middle 居中于弧顶/圆顶
+        const tpId = `${prefix}tp-${textPathSeq++}-${l.id}`.replace(/[^A-Za-z0-9_-]/g, '-');
+        const d = textPathD(l.w, l.h, l.textPath, l.textPathRadius ?? 50);
+        const content = esc((l.text ?? '').replace(/\s*\n\s*/g, ' '));
+        body = `<defs><path id="${tpId}" d="${d}"/></defs>`
+          + `<text dominant-baseline="central" ${fontAttrs}>`
+          + `<textPath href="#${tpId}" startOffset="50%" text-anchor="middle">${content}</textPath></text>`;
+        break;
+      }
       const align = l.textAlign ?? 'center';
       const tx = align === 'left' ? 0 : align === 'right' ? l.w : l.w / 2;
       const anchor = align === 'left' ? 'start' : align === 'right' ? 'end' : 'middle';
@@ -652,21 +718,21 @@ export function serializeLayer(l: Layer, defs: string[], prefix = ''): string {
       const startY = l.h / 2 - ((lines.length - 1) * lh) / 2;
       const tspans = lines.map((line, i) =>
         `<tspan x="${n(tx)}" y="${n(startY + i * lh)}">${esc(line)}</tspan>`).join('');
-      body = `<text text-anchor="${anchor}" dominant-baseline="central" font-family="${esc(fontFamilyOf(l.fontFamily))}" font-size="${n(l.fontSize ?? 320)}" font-weight="${l.fontWeight ?? 800}" letter-spacing="${n(l.letterSpacing ?? 0)}" fill="${paint}"${stroke}>${tspans}</text>`;
+      body = `<text text-anchor="${anchor}" dominant-baseline="central" ${fontAttrs}>${tspans}</text>`;
       break;
     }
     case 'mascot':
       body = mascotSvg(l); break;
     case 'element': {
       const inner = renderElement(l.elementId ?? 'spark', paint, safeColor(l.strokeColor), safeColor(l.c2));
-      const sw = l.strokeWidth > 0 ? ` stroke="${safeColor(l.strokeColor)}" stroke-width="${n(l.strokeWidth * 100 / Math.max(l.w, 1))}"` : '';
+      const sw = l.strokeWidth > 0 ? ` stroke="${strokePaint}" stroke-width="${n(l.strokeWidth * 100 / Math.max(l.w, 1))}"` : '';
       body = `<g transform="scale(${n(l.w / 100)} ${n(l.h / 100)})"${sw}>${inner}</g>`;
       break;
     }
     case 'path': {
       const d = pathLayerD(l);
       const strokeAttrs = l.strokeWidth > 0
-        ? ` stroke="${safeColor(l.strokeColor)}" stroke-width="${n(l.strokeWidth)}" stroke-linejoin="round" stroke-linecap="round"` : '';
+        ? ` stroke="${strokePaint}" stroke-width="${n(l.strokeWidth)}" stroke-linejoin="round" stroke-linecap="round"` : '';
       body = `<path d="${d}" transform="scale(${n(l.w / 100)} ${n(l.h / 100)})" fill="${paint}" fill-rule="evenodd"${strokeAttrs} vector-effect="non-scaling-stroke"/>`;
       clipShape = `<path d="${d}" transform="scale(${n(l.w / 100)} ${n(l.h / 100)})"/>`;
       break;

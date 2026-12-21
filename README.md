@@ -1,4 +1,4 @@
-# 解构坊 LogoStudio v0.3.4
+# 解构坊 LogoStudio v0.4.0
 
 桌面端 Logo / App 图标设计工具（Tauri 2 + React 19 + TypeScript）。
 主色绯红 #D92D20；设计系统见根目录 DESIGN.md（Maxx 设计标准 v1.0）。
@@ -12,6 +12,16 @@
   + 本地自动生成/IP 吉祥物/提示词/BYOK；候选「载入手工编辑」二次设计。
 - **灵感库**：模板 57、灵感案例 65、规范库 23、展示 12 背景；应用即切手工设计，
   「以此生成」去 AI 模块。切模块不丢工程/画布/候选状态。
+
+## v0.4.0 优化轮（性能 / UI-UX / 新功能）
+- **性能**：代码拆包——布尔/偏移/描摹（polygon-clipping）、文字转轮廓（opentype.js+字体）、
+  AI/灵感/规范/展示面板、矢量 PDF 全部按需懒加载；主包 858KB→465KB（gzip 292→152KB，约 -48%）。
+  拖拽 pointermove 用 rAF 合并（一帧一算）；构造图纸 SVG 只在预览打开时计算。
+- **新功能**：形状构建器（重叠形状切原子区域，点选合并/删除，最多 8 层）、路径文字
+  （上弧/下弧/环形徽章字 + 半径）、渐变描边、外观变体包导出（Default/Dark/Clear/Tinted，
+  iOS 包内含 dark/tinted 1024）、图层搜索、最近工程缩略图。
+- **UI/UX**：Shift 锁定宽高比缩放、Shift 拖构造线吸附 15°、覆盖工程前确认（模板/打开/变体/候选/快照）、
+  快照重命名/删除、验收一键修复（缩放居中到安全区/生成单色版）。
 
 ## 功能
 - **编辑器**：1024 画布，App 图标 / Logo 标志（透明）/ 横版组合 1600×600 / 竖版组合四种画板；
@@ -81,7 +91,7 @@ npm install
 npm run dev          # 网页预览
 npm run build        # 前端构建
 npm run lint         # oxlint
-npm run check        # sanity 检查（165 项，v0.3.4）（计数/序列化/ICO/ZIP/生成确定性/规范预设等）
+npm run check        # sanity 检查（185 项，v0.4.0）（计数/序列化/ICO/ZIP/生成确定性/规范预设等）
 npm run tauri dev    # 桌面开发（需 Rust 工具链）
 npm run tauri build  # 打包安装包（Windows 需 WebView2 + MSVC）
 ```

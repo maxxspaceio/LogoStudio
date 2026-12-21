@@ -362,7 +362,8 @@ ok(lockup.mode === 'horizontal' && lockup.layers.some((l) => l.type === 'text'),
 const guideHtml = ess.buildBrandGuidelinesHtml({ ...templates[0].project, swatches: [ess.newSwatch('#D92D20', '品牌红')] });
 ok(guideHtml.includes('品牌规范') && guideHtml.includes('安全区') && guideHtml.includes('错误用法')
   && guideHtml.includes('CMYK') && guideHtml.includes('不要拉伸'), '品牌规范含安全区/色值/错误用法');
-const pdf = ess.buildVectorPdf(templates[0].project);
+const { buildVectorPdf } = await import('../src/pdf.ts');
+const pdf = buildVectorPdf(templates[0].project);
 ok(new TextDecoder().decode(pdf.slice(0, 8)) === '%PDF-1.4' && pdf.length > 500, '矢量 PDF 生成（%PDF 头）');
 const ase = ess.swatchesToAse([ess.newSwatch('#D92D20', '品牌红')]);
 ok(new TextDecoder().decode(ase.slice(0, 4)) === 'ASEF', 'ASE 色板二进制头');
@@ -519,5 +520,80 @@ ok(headSnippet().includes('favicon') && MACOS_ICONSET.length >= 10, '导出覆�
 ok(typeof geo.multiToLayerGeometry === 'function'
   && geo.multiToLayerGeometry([[[[0,0],[100,0],[100,100],[0,100]]]]).w === 100,
   '布尔落层 multiToLayerGeometry');
+
+console.log('== 文字路径 / 渐变描边 / 形状构建器 ==');
+const arcText = makeLayer('text', {
+  text: 'A&B\n品牌', x: 100, y: 100, w: 400, h: 200, fontSize: 80,
+  textPath: 'arc-up', textPathRadius: 50,
+});
+const arcSvg = ser2({ ...penProject, layers: [arcText] });
+const tpId = /<path id="([^"]+)" d="([^"]+)"/.exec(arcSvg);
+ok(arcSvg.includes('<textPath') && arcSvg.includes('startOffset="50%"')
+  && arcSvg.includes('text-anchor="middle"') && tpId
+  && arcSvg.includes(`<textPath href="#${tpId[1]}"`) && tpId[2].includes(' A'),
+  '文字路径 arc-up：defs 路径 + textPath 50% 居中引用');
+ok(arcSvg.includes('A&amp;B 品牌') && !arcSvg.includes('A&B'), '文字路径内容转义且多行合并单行');
+ok(tpId[2].includes(' 0 0 1 '), 'arc-up 弧 sweep=1 向上拱');
+const downSvg = ser2({ ...penProject, layers: [{ ...arcText, textPath: 'arc-down' }] });
+ok(/<path id="[^"]+" d="[^"]* 0 0 0 /.test(downSvg), 'arc-down 弧 sweep=0 向下拱（翻转）');
+const circleSvg = ser2({ ...penProject, layers: [{ ...arcText, textPath: 'circle', textPathRadius: 50 }] });
+const circleD = /<path id="[^"]+" d="([^"]+)"/.exec(circleSvg)[1];
+ok((circleD.match(/A200 200/g) ?? []).length === 2, '文字路径 circle：两段弧整圆，半径=宽 50%=200');
+const plainTextSvg = ser2({ ...penProject, layers: [{ ...arcText, textPath: 'none' }] });
+ok(!plainTextSvg.includes('<textPath') && plainTextSvg.includes('<tspan'), 'textPath=none 保持普通直排 tspan');
+const tpRoundTrip = validateProject(JSON.parse(JSON.stringify({
+  ...penProject, layers: [{ ...arcText, strokeGradient: true }],
+})));
+ok(tpRoundTrip.layers[0].textPath === 'arc-up' && tpRoundTrip.layers[0].textPathRadius === 50
+  && tpRoundTrip.layers[0].strokeGradient === true, 'textPath/半径/渐变描边工程 JSON 往返');
+const tpBad = validateProject({ ...penProject, layers: [
+  { ...arcText, textPath: 'spiral', textPathRadius: 999, strokeGradient: 'yes' },
+  { ...arcText, textPathRadius: 1 },
+] });
+ok(tpBad.layers[0].textPath === undefined && tpBad.layers[0].textPathRadius === 200
+  && tpBad.layers[0].strokeGradient === undefined && tpBad.layers[1].textPathRadius === 10,
+  'validate 清洗：非法 textPath 丢弃、半径钳制 10–200、strokeGradient 仅 true 保留');
+const gradStroke = makeLayer('rect', {
+  x: 0, y: 0, w: 200, h: 200, fillType: 'solid', c1: '#FF0000', c2: '#0000FF',
+  strokeColor: '#111111', strokeWidth: 10, strokeGradient: true,
+});
+const gradStrokeSvg = ser2({ ...penProject, layers: [gradStroke] });
+const sgId = /stroke="url\(#([^"]+)\)"/.exec(gradStrokeSvg)?.[1];
+ok(!!sgId && sgId.includes('sg-') && gradStrokeSvg.includes(`<linearGradient id="${sgId}"`)
+  && gradStrokeSvg.includes('stop-color="#FF0000"') && gradStrokeSvg.includes('stop-color="#0000FF"'),
+  '渐变描边（纯色填充）：新建 sg- linearGradient 且 stroke=url(#…)');
+const reuseSvg = ser2({ ...penProject, layers: [{ ...gradStroke, fillType: 'gradient' }] });
+const fillUrl = /fill="url\(#([^"]+)\)"/.exec(reuseSvg)?.[1];
+const strokeUrl = /stroke="url\(#([^"]+)\)"/.exec(reuseSvg)?.[1];
+ok(fillUrl && fillUrl === strokeUrl && (reuseSvg.match(/<linearGradient/g) ?? []).length === 1,
+  '渐变描边（渐变填充）：复用填充渐变 def，不重复定义');
+const plainStrokeSvg = ser2({ ...penProject, layers: [{ ...gradStroke, strokeGradient: false }] });
+ok(plainStrokeSvg.includes('stroke="#111111"') && !plainStrokeSvg.includes('sg-'),
+  '渐变描边默认关：描边仍为 strokeColor');
+const ringGradSvg = ser2({ ...penProject, layers: [makeLayer('ring', {
+  x: 0, y: 0, w: 200, h: 200, radius: 30, fillType: 'solid', c1: '#FF0000', c2: '#0000FF',
+  strokeWidth: 0, strokeGradient: true,
+})] });
+ok(/stroke="url\(#[^"]*sg-/.test(ringGradSvg), '渐变描边适用于主体即描边的 ring（strokeWidth=0）');
+const sbRegions = geo.shapeBuilderRegions([rectA, rectB]);
+ok(sbRegions.length === 3, `形状构建器：两重叠方块切出 3 个原子区域（实际 ${sbRegions.length}）`);
+ok(Math.abs(sbRegions.reduce((s, r) => s + r.area, 0) - 70000) < 1,
+  '形状构建器区域面积和 = 联集面积 70000');
+ok(sbRegions.some((r) => Math.round(r.area) === 10000 && r.layerIds.length === 2)
+  && sbRegions.filter((r) => Math.round(r.area) === 30000).length === 2,
+  '形状构建器：重叠区 10000（双层覆盖）+ 两块独占区各 30000');
+ok(sbRegions.every((r) => r.id && r.bbox && r.bbox.w > 0 && r.bbox.h > 0),
+  '形状构建器区域含 id/area/bbox');
+ok(area(geo.mergeRegions(sbRegions.map((r) => r.mp))) === 70000, 'mergeRegions 合并全部区域 = 联集 70000');
+const overlapRegion = sbRegions.find((r) => r.layerIds.length === 2);
+ok(area(geo.mergeShapeBuilderRegions(sbRegions, [overlapRegion.id])) === 10000
+  && geo.shapeBuilderRegionAt(sbRegions, [150, 150])?.id === overlapRegion.id
+  && geo.shapeBuilderRegionAt(sbRegions, [50, 250]) === null,
+  'mergeShapeBuilderRegions 按 id 合并 + 点击命中区域拾取');
+const sbMany = geo.shapeBuilderRegions(Array.from({ length: 9 }, (_, i) =>
+  makeLayer('rect', { x: i * 300, y: 0, w: 100, h: 100, radius: 0 })));
+ok(sbMany.length === 8, '形状构建器图层上限 8（第 9 个忽略）');
+const sbTiny = geo.shapeBuilderRegions([makeLayer('rect', { x: 0, y: 0, w: 4, h: 4, radius: 0 })]);
+ok(sbTiny.length === 0, '形状构建器丢弃面积 <25 的碎屑区域');
 
 console.log(`\n全部通过：${passed} 项断言`);

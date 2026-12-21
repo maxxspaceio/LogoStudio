@@ -564,3 +564,9 @@
 /* 滑杆标签（如辅助层不透明度）不折行 */
 .slider-field { grid-template-columns: minmax(72px, auto) 1fr 40px; }
 .slider-field span { white-space: nowrap; }
+
+/* ---- perf+UX：图层搜索 / 验收一键修复 ---- */
+.layer-search { display: flex; align-items: center; gap: 6px; margin: 6px 0; }
+.layer-search .search { flex: 1; }
+.layer-search .mini { flex: none; padding: 5px 9px; }
+.check-fix { margin-top: 8px; display: flex; gap: 6px; flex-wrap: wrap; }

@@ -597,6 +597,95 @@ export function multiToLayerGeometry(mp: MultiPolygon): {
   return { x: Math.round(bb.x), y: Math.round(bb.y), w: Math.round(bb.w), h: Math.round(bb.h), pathPolygons };
 }
 
+/* ---------------- 形状构建器（Shape Builder） ---------------- */
+
+/** 原子区域：被同一组图层覆盖、且连通的一块面（画板坐标）。 */
+export interface ShapeBuilderRegion {
+  id: string;
+  mp: MultiPolygon;
+  area: number;
+  bbox: { x: number; y: number; w: number; h: number };
+  /** 覆盖该区域的图层 id（z 升序，末位为最顶层，UI 可据此取色） */
+  layerIds: string[];
+}
+
+export const SHAPE_BUILDER_MAX_LAYERS = 8;
+export const SHAPE_BUILDER_MIN_AREA = 25;
+
+const pcOp = (op: 'intersection' | 'difference', a: MultiPolygon, b: MultiPolygon): MultiPolygon => {
+  try {
+    return roundMulti(pc[op](roundMulti(a), roundMulti(b)) as MultiPolygon);
+  } catch {
+    const simp = (mp: MultiPolygon) => mp.map((poly) => poly.map((r) => simplifyRing(r, 0.8)));
+    try {
+      return roundMulti(pc[op](simp(a), simp(b)) as MultiPolygon);
+    } catch {
+      throw new OutlineError('形状构建器运算失败：轮廓过于复杂，请减少选中图层');
+    }
+  }
+};
+
+/** MultiPolygon 拆为连通分量（每块一个 Polygon，洞随外环），过滤退化块。 */
+const splitComponents = (mp: MultiPolygon): MultiPolygon[] =>
+  mp.filter((poly) => poly.length && multiArea([poly]) > 0.01).map((poly) => [poly]);
+
+/**
+ * 形状构建器原子区域：把选中图层（z 升序，最多 8 个，超出忽略——UI 应先限制选择数）
+ * 的轮廓互相切割，得到互不重叠的原子面：每块面被覆盖的图层集合恒定。
+ * 算法：逐层加入，新轮廓与已有区域逐块求交/差分裂，剩余部分自成新区域。
+ * 面积 < 25 的碎屑区域丢弃；不可见图层跳过；不支持的图层类型抛 OutlineError（同布尔）。
+ * 语义边界：本函数只算区域，点击区域合并/删除（以及落成新图层）由 UI 决定，
+ * 合并用 mergeRegions / mergeShapeBuilderRegions，落层用 multiToLayerGeometry。
+ */
+export function shapeBuilderRegions(layers: Layer[]): ShapeBuilderRegion[] {
+  const picked = layers.filter((l) => l.visible).slice(0, SHAPE_BUILDER_MAX_LAYERS);
+  let regions: { mp: MultiPolygon; layerIds: string[] }[] = [];
+  for (const layer of picked) {
+    const outline = roundMulti(layerOutline(layer));
+    const next: { mp: MultiPolygon; layerIds: string[] }[] = [];
+    let rest = outline;
+    for (const region of regions) {
+      const inter = pcOp('intersection', region.mp, outline);
+      for (const piece of splitComponents(inter)) {
+        next.push({ mp: piece, layerIds: [...region.layerIds, layer.id] });
+      }
+      const diff = pcOp('difference', region.mp, outline);
+      for (const piece of splitComponents(diff)) next.push({ mp: piece, layerIds: region.layerIds });
+      if (rest.length) rest = pcOp('difference', rest, region.mp);
+    }
+    for (const piece of splitComponents(rest)) next.push({ mp: piece, layerIds: [layer.id] });
+    regions = next;
+  }
+  return regions
+    .map((r) => ({ ...r, area: multiArea(r.mp), bbox: multiBBox(r.mp) }))
+    .filter((r): r is typeof r & { bbox: NonNullable<typeof r.bbox> } =>
+      r.area >= SHAPE_BUILDER_MIN_AREA && r.bbox !== null)
+    .sort((a, b) => b.area - a.area || a.bbox.y - b.bbox.y || a.bbox.x - b.bbox.x)
+    .map((r, i) => ({ id: `region-${i + 1}`, mp: r.mp, area: r.area, bbox: r.bbox, layerIds: r.layerIds }));
+}
+
+/** 合并若干 MultiPolygon 为并集（形状构建器选中区域合并；空输入返回 []）。 */
+export function mergeRegions(mps: MultiPolygon[]): MultiPolygon {
+  return unionAll(mps.filter((m) => m.length));
+}
+
+/** 按区域 id 合并选中的原子区域（未知 id 忽略）；删除语义 = 合并未选区域，由 UI 决定。 */
+export function mergeShapeBuilderRegions(regions: ShapeBuilderRegion[], selectedIds: Iterable<string>): MultiPolygon {
+  const ids = new Set(selectedIds);
+  return mergeRegions(regions.filter((r) => ids.has(r.id)).map((r) => r.mp));
+}
+
+/** 画板坐标点命中的原子区域（UI 点击拾取；区域互不重叠，至多命中一块）。 */
+export function shapeBuilderRegionAt(regions: ShapeBuilderRegion[], pt: Pt): ShapeBuilderRegion | null {
+  for (const region of regions) {
+    for (const poly of region.mp) {
+      if (poly.length && pointInRing(pt, poly[0])
+        && !poly.slice(1).some((hole) => pointInRing(pt, hole))) return region;
+    }
+  }
+  return null;
+}
+
 /* ---------------- 对齐 / 分布 / 镜像 / 圆角统一 ---------------- */
 
 export type AlignMode = 'left' | 'centerX' | 'right' | 'top' | 'middleY' | 'bottom';
