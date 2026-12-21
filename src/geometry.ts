@@ -5,7 +5,7 @@
  */
 import pc from 'polygon-clipping';
 import type { Layer, PathAnchor } from './model.ts';
-import { UNIT_PATHS } from './model.ts';
+import { UNIT_PATHS, arcPath, polygonPath, roundedRectPath, starPath } from './model.ts';
 import { glyphById } from './glyphs.ts';
 import { renderElement } from './elements.ts';
 
@@ -310,6 +310,7 @@ function transformPt(l: Layer, x: number, y: number): Pt {
   const cx = l.w / 2, cy = l.h / 2;
   let px = x - cx, py = y - cy;
   if (l.flipX) px = -px;
+  if (l.flipY) py = -py;
   const rad = (l.rotation * Math.PI) / 180;
   const rx = px * Math.cos(rad) - py * Math.sin(rad);
   const ry = px * Math.sin(rad) + py * Math.cos(rad);
@@ -416,7 +417,28 @@ function elementOutline(elementId: string): MultiPolygon {
 export function layerOutline(l: Layer): MultiPolygon {
   let local: MultiPolygon;
   switch (l.type) {
-    case 'rect': local = [[roundedRectRing(l.w, l.h, l.radius)]]; break;
+    case 'rect':
+      local = l.cornerRadii
+        ? subpathsToMulti(parseSvgPath(roundedRectPath(l.w, l.h, l.cornerRadii)).map((x) => ({ ...x, closed: true })))
+        : [[roundedRectRing(l.w, l.h, l.radius)]];
+      break;
+    case 'polygon':
+      local = subpathsToMulti(parseSvgPath(polygonPath(l.w, l.h, l.sides ?? 6)).map((x) => ({ ...x, closed: true })));
+      break;
+    case 'star':
+      local = subpathsToMulti(parseSvgPath(starPath(l.w, l.h, l.sides ?? 5, l.innerRatio ?? 0.45)).map((x) => ({ ...x, closed: true })));
+      break;
+    case 'arc': {
+      const sw = Math.max(6, l.strokeWidth || 36);
+      const subs = parseSvgPath(arcPath(l.w, l.h, sw));
+      local = unionAll(subs.map((x) => strokePolyline(x.pts, sw, false)));
+      break;
+    }
+    case 'line': {
+      const sw = Math.max(4, l.strokeWidth || 24);
+      local = strokePolyline([[0, l.h / 2], [l.w, l.h / 2]], sw, false);
+      break;
+    }
     case 'pill': local = [[roundedRectRing(l.w, l.h, l.h / 2)]]; break;
     case 'circle': local = [[ellipseRing(l.w / 2, l.h / 2, l.w / 2, l.h / 2)]]; break;
     case 'ring': {

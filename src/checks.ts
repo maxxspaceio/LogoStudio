@@ -122,6 +122,41 @@ export function runChecks(p: Project): CheckResult[] {
       fix: '删掉非必要线条与小装饰，只留粗圆的大形状；尖角改圆角。',
     });
   }
+  // 交付清单：单色测试 / 16px / 安全区留白 / 最小尺寸
+  const gradientLayers = visible.filter((l) => l.fillType === 'gradient' || l.gloss > 0 || l.shadowBlur > 0);
+  out.push({
+    id: 'mono-test', name: '单色测试',
+    status: gradientLayers.length ? 'warn' : 'pass',
+    detail: gradientLayers.length
+      ? `${gradientLayers.length} 个图层依赖渐变/高光/阴影，单色印刷/刻章时需用「单色黑」变体确认轮廓成立`
+      : '无渐变/效果依赖，单色下轮廓成立',
+    fix: '在变体区查看单色黑与反白版，轮廓不成立就加粗/简化。',
+  });
+  const at16 = visible.filter((l) => Math.min(l.w, l.h) / w * 16 < 1.2);
+  out.push({
+    id: 'tiny-16', name: '16px 测试',
+    status: at16.length >= 3 ? 'warn' : 'pass',
+    detail: `16px 下不足 1.2px 的细节图层 ${at16.length} 个（favicon 尺寸会糊掉）`,
+    fix: 'favicon 用简化版：只留主体轮廓，删小装饰。',
+  });
+  if (visible.length) {
+    const minX = Math.min(...visible.map((l) => l.x)), maxX = Math.max(...visible.map((l) => l.x + l.w));
+    const minY = Math.min(...visible.map((l) => l.y)), maxY = Math.max(...visible.map((l) => l.y + l.h));
+    const clear = Math.min(minX, minY, w - maxX, h - maxY);
+    const need = Math.max(maxX - minX, maxY - minY) / 4;
+    out.push({
+      id: 'clearspace', name: '安全区留白（品牌规范）',
+      status: clear >= need * 0.6 || p.mode === 'icon' ? 'pass' : 'warn',
+      detail: `内容四周最小留白 ${Math.round(clear)}px，规范建议 ≥ 标志尺寸 1/4（约 ${Math.round(need)}px）`,
+      fix: '应用时四周至少留 x = 标志高 1/4，不要贴边排版。',
+    });
+    out.push({
+      id: 'minsize', name: '最小尺寸',
+      status: 'pass',
+      detail: '建议最小使用：印刷 ≥ 12mm、屏幕 ≥ 24px；更小只用图标版。',
+      fix: '小尺寸场景切换到 App 图标变体。',
+    });
+  }
   return out;
 }
 

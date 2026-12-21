@@ -11,6 +11,13 @@ import {
   guidesFromLayer, lineEndpoints, lineFromPoints, makeGuide, snapBoxToGuides,
   SHEET_H, SHEET_W,
 } from './construction.ts';
+import {
+  buildBrandGuidelinesHtml, buildVectorPdf, colorReadout, extractPalette,
+  generateLogoVariants, newSwatch, parseSvgToLayers, swatchesToAse, swatchesToGpl,
+  swatchesToJson, wireframeProject, wordmarkLockup,
+} from './essentials.ts';
+import { textToOutline } from './textOutline.ts';
+import interBoldUrl from '@fontsource/inter/files/inter-latin-700-normal.woff?url';
 import { glyphs } from './glyphs.ts';
 import {
   BOOLEAN_LABELS, OutlineError, alignLayers, booleanLayers, distributeLayers, mirrorGeometry,
@@ -38,6 +45,7 @@ import './styles.css';
 const LS_PROJECT = 'icon-studio-project-v2';
 const LS_RECENT = 'icon-studio-recent-v2';
 const BASE = 600;
+const nowMs = () => Date.now(); // 事件处理中取时（非渲染）
 
 function initialProject(): Project {
   try {
@@ -54,6 +62,8 @@ const SHAPES: { type: LayerType; label: string }[] = [
   { type: 'triangle', label: '三角' }, { type: 'heart', label: '爱心' },
   { type: 'leaf', label: '叶子' }, { type: 'wave', label: '波浪' },
   { type: 'mascot', label: '吉祥物脸' }, { type: 'text', label: '文字' },
+  { type: 'polygon', label: '多边形' }, { type: 'star', label: '星形' },
+  { type: 'arc', label: '圆弧' }, { type: 'line', label: '直线' },
 ];
 
 type RightTab = 'props' | 'system' | 'variants' | 'checks';
@@ -63,7 +73,7 @@ export default function App() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const selectedId = selectedIds[selectedIds.length - 1] ?? null;
   const setSelectedId = (id: string | null) => setSelectedIds(id ? [id] : []);
-  const [tool, setTool] = useState<'select' | 'pen' | 'hand'>('select');
+  const [tool, setTool] = useState<'select' | 'pen' | 'hand' | 'eyedropper'>('select');
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const panRef = useRef<null | { sx: number; sy: number; px: number; py: number }>(null);
   const [penDraft, setPenDraft] = useState<{ x: number; y: number; hIn: [number, number] | null; hOut: [number, number] | null }[]>([]);
@@ -73,6 +83,18 @@ export default function App() {
   const [deconstruct, setDeconstruct] = useState(false);
   const [selectedGuideId, setSelectedGuideId] = useState<string | null>(null);
   const [sheetPreview, setSheetPreview] = useState(false);
+  const [wireframe, setWireframe] = useState(false);
+  const [snapGrid, setSnapGrid] = useState(false);
+  const [showRulers, setShowRulers] = useState(true);
+  const [symmetry, setSymmetry] = useState<'off' | 'vertical' | 'horizontal'>('off');
+  const [smartLines, setSmartLines] = useState<{ x?: number; y?: number }>({});
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [guidelinesPreview, setGuidelinesPreview] = useState(false);
+  const [snapshots, setSnapshots] = useState<{ id: string; name: string; at: number; project: Project }[]>(() => {
+    try { return JSON.parse(localStorage.getItem('logostudio-snapshots') ?? '[]'); } catch { return []; }
+  });
+  const styleClipboardRef = useRef<Partial<Layer> | null>(null);
+  const lastTransformRef = useRef<{ dx: number; dy: number; drot: number }>({ dx: 36, dy: 36, drot: 0 });
   const [radiusVal, setRadiusVal] = useState(96);
   const [traceImg, setTraceImg] = useState<{ url: string; w: number; h: number; lum: Uint8ClampedArray; name: string } | null>(null);
   const [traceThreshold, setTraceThreshold] = useState(160);
@@ -156,8 +178,9 @@ export default function App() {
   const guidesShown = deconstruct || guideDisplay.visible; // 解构视图强制显示构造层
   const sheet = project.construction ?? defaultSheet(project);
   const canvasSvg = useMemo(
-    () => (deconstruct ? constructionViewSvg(project, []) : svg),
-    [deconstruct, project, svg],
+    () => (wireframe ? serializeProject(wireframeProject(project))
+      : deconstruct ? constructionViewSvg(project, []) : svg),
+    [wireframe, deconstruct, project, svg],
   );
   const sheetSvg = useMemo(
     () => buildConstructionSheetSvg(project, guides, sheet),
@@ -169,7 +192,7 @@ export default function App() {
   const apply = (next: Project, opts: { history?: boolean; coalesce?: string } = {}) => {
     const { history = true, coalesce } = opts;
     if (history) {
-      const now = Date.now();
+      const now = nowMs();
       const merge = coalesce && coalesceRef.current.key === coalesce && now - coalesceRef.current.at < 800;
       if (!merge) {
         pastRef.current.push(cloneProject(projectRef.current));
@@ -239,8 +262,16 @@ export default function App() {
       flash(`已替换符号为「${layer.name}」（保留位置与颜色）`);
       return;
     }
-    mutate((p) => { p.layers.push(layer); });
-    setSelectedId(layer.id);
+    const layers = [layer];
+    if (symmetry !== 'off') {
+      const dimsNow = artboardOf(projectRef.current);
+      const mirror = { ...JSON.parse(JSON.stringify(layer)) as Layer, id: makeLayer(layer.type).id, name: `${layer.name} 对称` };
+      if (symmetry === 'vertical') { mirror.x = dimsNow.w - layer.x - layer.w; mirror.flipX = !layer.flipX; }
+      else { mirror.y = dimsNow.h - layer.y - layer.h; mirror.flipY = !layer.flipY; }
+      layers.push(mirror);
+    }
+    mutate((p) => { p.layers.push(...layers); });
+    setSelectedIds(layers.map((l) => l.id));
     setRightTab('props');
   };
 
@@ -305,69 +336,20 @@ export default function App() {
     });
     setPenDraft([]);
     setTool('select');
-    mutate((p) => { p.layers.push(layer); });
-    setSelectedId(layer.id);
+    const penLayers = [layer];
+    if (symmetry !== 'off') {
+      const dimsNow = artboardOf(projectRef.current);
+      const mirror = { ...JSON.parse(JSON.stringify(layer)) as Layer, id: makeLayer('path').id, name: `${layer.name} 对称` };
+      if (symmetry === 'vertical') { mirror.x = dimsNow.w - layer.x - layer.w; mirror.flipX = true; }
+      else { mirror.y = dimsNow.h - layer.y - layer.h; mirror.flipY = true; }
+      penLayers.push(mirror);
+    }
+    mutate((p) => { p.layers.push(...penLayers); });
+    setSelectedIds(penLayers.map((l) => l.id));
     setSelectedAnchor(null);
     flash(closed ? '闭合路径已创建，可拖锚点/手柄继续编辑' : '开放路径已创建（描边）');
   };
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement)?.tagName;
-      const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
-      const mod = e.metaKey || e.ctrlKey;
-      if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
-      if (typing) return;
-      if (tool === 'pen') {
-        if (e.key === 'Escape') { setPenDraft([]); setTool('select'); return; }
-        if (e.key === 'Enter') { e.preventDefault(); finishPen(penDraft.length >= 3); return; }
-      }
-      if (e.key.toLowerCase() === 'p' && !mod) { setTool('pen'); flash('钢笔：点击落锚点，拖动拉手柄，点首锚点或 Enter 闭合，Esc 取消'); return; }
-      if (e.key.toLowerCase() === 'v' && !mod) { setTool('select'); setPenDraft([]); return; }
-      if (e.key.toLowerCase() === 'h' && !mod) { setTool('hand'); setPenDraft([]); return; }
-      if ((e.key.toLowerCase() === 'g' && !mod) || (mod && e.key === ';')) {
-        e.preventDefault();
-        mutate((p) => {
-          const gd = p.guideDisplay ?? DEFAULT_GUIDE_DISPLAY;
-          p.guideDisplay = { ...gd, visible: !gd.visible };
-        });
-        flash('构造辅助层显示已切换（G）');
-        return;
-      }
-      if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); duplicateSelected(); return; }
-      if (!selectedIds.length) return;
-      if (e.key === 'Delete' || e.key === 'Backspace') {
-        e.preventDefault();
-        // 选中锚点时优先删锚点
-        const layer = projectRef.current.layers.find((l) => l.id === selectedId);
-        if (layer?.type === 'path' && layer.pathAnchors && selectedAnchor !== null && layer.pathAnchors.length > 2) {
-          patchLayer(layer.id, {
-            pathAnchors: layer.pathAnchors.filter((_, i) => i !== selectedAnchor),
-            pathPolygons: undefined,
-          });
-          setSelectedAnchor(null);
-          flash('锚点已删除');
-          return;
-        }
-        deleteSelected();
-        return;
-      }
-      const step = e.shiftKey ? 10 : 1;
-      const moves: Record<string, [number, number]> = {
-        ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step],
-      };
-      const m = moves[e.key];
-      if (m) {
-        e.preventDefault();
-        mutate((p) => {
-          for (const l of p.layers) if (selectedIds.includes(l.id) && !l.locked) { l.x += m[0]; l.y += m[1]; }
-        }, 'nudge-group');
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedIds, selectedAnchor, tool, penDraft]);
 
   const onLayerPointerDown = (e: React.PointerEvent, layer: Layer, mode: 'move' | 'resize' | 'rotate') => {
     if (tool === 'pen') return;
@@ -377,8 +359,11 @@ export default function App() {
       setSelectedIds((ids) => (ids.includes(layer.id) ? ids.filter((i) => i !== layer.id) : [...ids, layer.id]));
       return;
     }
-    const ids = selectedIds.includes(layer.id) ? selectedIds : [layer.id];
-    if (!selectedIds.includes(layer.id)) setSelectedIds([layer.id]);
+    const groupIds = layer.groupId
+      ? projectRef.current.layers.filter((l) => l.groupId === layer.groupId).map((l) => l.id)
+      : [layer.id];
+    const ids = selectedIds.includes(layer.id) ? selectedIds : groupIds;
+    if (!selectedIds.includes(layer.id)) setSelectedIds(groupIds);
     setSelectedAnchor(null);
     const rect = boardRef.current?.getBoundingClientRect();
     const centerClient = rect
@@ -396,6 +381,7 @@ export default function App() {
   };
 
   const onBoardPointerDown = (e: React.PointerEvent) => {
+    if (tool === 'eyedropper') { void pickColorAt(boardPoint(e.clientX, e.clientY)); return; }
     if (tool === 'hand') {
       panRef.current = { sx: e.clientX, sy: e.clientY, px: pan.x, py: pan.y };
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -511,6 +497,40 @@ export default function App() {
           for (const t of moved) { t.x += snapped.x - bx; t.y += snapped.y - by; }
         }
       }
+      // 智能参考线：吸附到其他图层中心/边缘 + 吸附网格
+      {
+        const moved = next.layers.filter((l) => (d.group ?? []).some((g) => g.id === l.id));
+        if (moved.length) {
+          let bx = Math.min(...moved.map((l) => l.x)), by = Math.min(...moved.map((l) => l.y));
+          const bw = Math.max(...moved.map((l) => l.x + l.w)) - bx;
+          const bh = Math.max(...moved.map((l) => l.y + l.h)) - by;
+          const threshold = 8 / scale + 3;
+          const lines: { x?: number; y?: number } = {};
+          const others = next.layers.filter((l) => l.visible && !moved.some((m) => m.id === l.id));
+          const xTargets = others.flatMap((l) => [l.x, l.x + l.w / 2, l.x + l.w]);
+          const yTargets = others.flatMap((l) => [l.y, l.y + l.h / 2, l.y + l.h]);
+          if (snapGrid) {
+            const gx = Math.round(bx / gridStep) * gridStep;
+            if (Math.abs(gx - bx) < threshold + gridStep / 3) { for (const t of moved) t.x += gx - bx; bx = gx; lines.x = gx; }
+            const gy = Math.round(by / gridStep) * gridStep;
+            if (Math.abs(gy - by) < threshold + gridStep / 3) { for (const t of moved) t.y += gy - by; by = gy; lines.y = gy; }
+          }
+          for (const target of xTargets) for (const edge of [0, bw / 2, bw]) {
+            if (Math.abs(bx + edge - target) < threshold) {
+              for (const t of moved) t.x += target - edge - bx;
+              bx = target - edge; lines.x = target;
+            }
+          }
+          for (const target of yTargets) for (const edge of [0, bh / 2, bh]) {
+            if (Math.abs(by + edge - target) < threshold) {
+              for (const t of moved) t.y += target - edge - by;
+              by = target - edge; lines.y = target;
+            }
+          }
+          setSmartLines(lines);
+          lastTransformRef.current = { dx: Math.round(bx - Math.min(...(d.group ?? []).map((g) => g.x))), dy: Math.round(by - Math.min(...(d.group ?? []).map((g) => g.y))), drot: 0 };
+        }
+      }
     }
     if (d.mode === 'resize') {
       l.w = Math.max(24, Math.round(d.layer.w + dx));
@@ -562,6 +582,7 @@ export default function App() {
     const d = dragRef.current;
     if (!d) return;
     dragRef.current = null;
+    setSmartLines({});
     pastRef.current.push(d.snapshot);
     futureRef.current = [];
     setHist({ past: pastRef.current.length, future: futureRef.current.length });
@@ -856,7 +877,286 @@ export default function App() {
   };
   const selectedGuide = guides.find((g) => g.id === selectedGuideId) ?? null;
 
-  /* 演示场景（?demo=pen|boolean|trace|construction|sheet，截图与验收用） */
+  /* ---------- v0.3.2 必备：编组/样式/转轮廓/导入/色板/快照/交付 ---------- */
+  const groupSelected = () => {
+    if (selectedIds.length < 2) { flash('编组需要多选至少 2 个图层'); return; }
+    const gid = `grp-${nowMs().toString(36)}`;
+    mutate((p) => { for (const l of p.layers) if (selectedIds.includes(l.id)) l.groupId = gid; });
+    flash(`已编组 ${selectedIds.length} 个图层（点任一成员整组选中）`);
+  };
+  const ungroupSelected = () => {
+    mutate((p) => { for (const l of p.layers) if (selectedIds.includes(l.id)) l.groupId = undefined; });
+    flash('已解组');
+  };
+  const copyStyle = () => {
+    if (!selected) { flash('先选中源图层'); return; }
+    const { fillType, c1, c2, angle, gradientStops, gradientType, strokeColor, strokeWidth,
+      radius, shadowBlur, shadowY, shadowOpacity, shadowColor, gloss, stickerWidth, stickerColor, opacity } = selected;
+    styleClipboardRef.current = { fillType, c1, c2, angle, gradientStops, gradientType, strokeColor,
+      strokeWidth, radius, shadowBlur, shadowY, shadowOpacity, shadowColor, gloss, stickerWidth, stickerColor, opacity };
+    flash(`已复制「${selected.name}」样式（Ctrl+Alt+V 粘贴到选中）`);
+  };
+  const pasteStyle = () => {
+    if (!styleClipboardRef.current || !selectedIds.length) { flash('先复制样式并选中目标图层'); return; }
+    const style = styleClipboardRef.current;
+    mutate((p) => { for (const l of p.layers) if (selectedIds.includes(l.id)) Object.assign(l, style); });
+    flash('样式已粘贴');
+  };
+  const repeatTransform = () => {
+    const srcs = projectRef.current.layers.filter((l) => selectedIds.includes(l.id));
+    if (!srcs.length) { flash('先选中图层'); return; }
+    const { dx, dy, drot } = lastTransformRef.current;
+    const copies = srcs.map((src) => ({
+      ...JSON.parse(JSON.stringify(src)) as Layer,
+      id: makeLayer(src.type).id, name: `${src.name} 副本`, locked: false, groupId: undefined,
+      x: src.x + dx, y: src.y + dy, rotation: src.rotation + drot,
+    }));
+    mutate((p) => { p.layers.push(...copies); });
+    setSelectedIds(copies.map((c) => c.id));
+    flash(`已重复变换复制（偏移 ${dx},${dy}${drot ? ` 旋转 ${drot}°` : ''}）`);
+  };
+  const textToOutlineLayer = async () => {
+    const layer = selected;
+    if (!layer || layer.type !== 'text') { flash('先选中文字图层'); return; }
+    try {
+      const buf = await (await fetch(interBoldUrl)).arrayBuffer();
+      const result = textToOutline(buf, (layer.text ?? '').replace(/\n/g, ' '), layer.fontSize ?? 320, layer.letterSpacing ?? 0);
+      if (result.missing.length) {
+        flash(`内置 Inter 字体缺字「${result.missing.join('')}」（中文不在拉丁字体内）：可用下方「描摹近似转轮廓」`);
+        return;
+      }
+      const outline = makeLayer('svg', {
+        name: `${layer.name} 轮廓`, x: layer.x, y: layer.y, w: layer.w, h: layer.h,
+        rotation: layer.rotation, fillType: 'solid', c1: layer.c1,
+        svgInner: `<g transform="translate(${512 - result.width / 2} ${512 + result.height / 2})"><path d="${result.d}" fill="${layer.c1}" fill-rule="evenodd"/></g>`,
+      });
+      mutate((p) => { p.layers.push(outline); });
+      setSelectedId(outline.id);
+      flash('文字已转轮廓（Inter Bold 矢量路径，可布尔/缩放不失真）');
+    } catch { flash('文字转轮廓失败（字体加载问题）'); }
+  };
+  const textTraceOutline = async () => {
+    const layer = selected;
+    if (!layer || layer.type !== 'text') { flash('先选中文字图层'); return; }
+    const size = 512;
+    const canvas = document.createElement('canvas');
+    canvas.width = size; canvas.height = size;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, size, size);
+    ctx.fillStyle = '#000000'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const lines = (layer.text ?? '').split('\n');
+    const fs = Math.min(360, 760 / Math.max(...lines.map((l) => l.length), 1));
+    ctx.font = `${layer.fontWeight ?? 800} ${fs}px ${typePresets.find((t) => t.id === layer.fontFamily)?.family ?? 'sans-serif'}`;
+    lines.forEach((line, i) => ctx.fillText(line, size / 2, size / 2 + (i - (lines.length - 1) / 2) * fs * 1.15));
+    const data = ctx.getImageData(0, 0, size, size).data;
+    const lum = new Uint8ClampedArray(size * size);
+    for (let i = 0; i < size * size; i++) lum[i] = data[i * 4];
+    const traced = traceBitmap(size, size, lum, { threshold: 160, invert: false, simplify: 1.5 });
+    if (!traced.length) { flash('描摹近似失败'); return; }
+    const fit = Math.max(layer.w, layer.h) / size;
+    const scaled: MultiPolygon = traced.map((poly) => poly.map((ring) =>
+      ring.map(([x, y]) => [layer.x + x * fit, layer.y + y * fit] as Pt)));
+    const geo = multiToLayerGeometry(scaled);
+    const outline = makeLayer('path', {
+      name: `${layer.name} 描摹轮廓（近似）`, ...geo, pathClosed: true, pathSmooth: true,
+      fillType: 'solid', c1: layer.c1, strokeWidth: 0,
+    });
+    mutate((p) => { p.layers.push(outline); });
+    setSelectedId(outline.id);
+    flash('已描摹近似转轮廓（中文兜底，精度低于字体轮廓）');
+  };
+  const importSvgText = (text: string, source: string) => {
+    const layers = parseSvgToLayers(text);
+    if (!layers.length) { flash('SVG 里没解析到可编辑图层（path/rect/circle/text）'); return; }
+    mutate((p) => { p.layers.push(...layers); });
+    setSelectedIds(layers.map((l) => l.id));
+    goManual();
+    flash(`已从${source}导入 ${layers.length} 个可编辑图层`);
+  };
+  const placeImageFile = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const layer = makeLayer('image', {
+        name: file.name.replace(/\.[^.]+$/, ''), x: 262, y: 262, w: 500, h: 500,
+        imageDataUrl: String(reader.result),
+      });
+      mutate((p) => { p.layers.push(layer); });
+      setSelectedId(layer.id);
+      flash('图片图层已置入（可描摹转矢量）');
+    };
+    reader.readAsDataURL(file);
+  };
+  const extractPaletteFromFile = async (file: File) => {
+    try {
+      const bmp = await createImageBitmap(file);
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.min(256, bmp.width); canvas.height = Math.min(256, bmp.height);
+      const ctx = canvas.getContext('2d')!;
+      ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+      const colors = extractPalette(ctx.getImageData(0, 0, canvas.width, canvas.height).data, 6);
+      mutate((p) => {
+        p.swatches = [...(p.swatches ?? []), ...colors.map((c, i) => newSwatch(c, `提取${i + 1}`))];
+      });
+      flash(`已从图片提取 ${colors.length} 色加入全局色板`);
+    } catch { flash('图片取色失败'); }
+  };
+  const applySwatch = (swatchId: string) => {
+    const sw = (project.swatches ?? []).find((x) => x.id === swatchId);
+    if (!sw || !selectedIds.length) { flash('先选中图层再点色板'); return; }
+    mutate((p) => {
+      for (const l of p.layers) if (selectedIds.includes(l.id)) { l.c1 = sw.color; l.swatchId = sw.id; l.fillType = 'solid'; }
+    });
+    flash(`已应用全局色「${sw.name} ${sw.color}」（改色板会传播）`);
+  };
+  const editSwatch = (swatchId: string, color: string) => {
+    mutate((p) => {
+      p.swatches = (p.swatches ?? []).map((x) => (x.id === swatchId ? { ...x, color } : x));
+      for (const l of p.layers) if (l.swatchId === swatchId) l.c1 = color;
+    }, `swatch-${swatchId}`);
+  };
+  const saveSnapshot = () => {
+    const name = `${project.name} · ${new Date().toLocaleTimeString('zh-CN', { hour12: false })}`;
+    const next = [{ id: `snap-${nowMs()}`, name, at: nowMs(), project: cloneProject(project) }, ...snapshots].slice(0, 12);
+    setSnapshots(next);
+    try { localStorage.setItem('logostudio-snapshots', JSON.stringify(next)); } catch { /* ignore */ }
+    flash(`版本快照已保存：${name}`);
+  };
+  const restoreSnapshot = (id: string) => {
+    const snap = snapshots.find((x) => x.id === id);
+    if (!snap) return;
+    apply(cloneProject(snap.project));
+    setSelectedIds([]);
+    flash(`已恢复快照「${snap.name}」（可撤销）`);
+  };
+  const exportPdf = () => {
+    download(`${fileBase()}.pdf`, new Blob([buildVectorPdf(project) as BlobPart], { type: 'application/pdf' }));
+    flash('矢量 PDF 已导出（形状为路径，中文文字请先转轮廓）');
+  };
+  const exportGuidelines = () => {
+    download(`${fileBase()}-品牌规范.html`, new Blob([buildBrandGuidelinesHtml(project)], { type: 'text/html' }));
+    flash('品牌规范 HTML 已导出（可打印为 PDF）');
+  };
+  const exportMonoReversed = async (kind: 'mono' | 'reversed') => {
+    const variant = generateLogoVariants(project).find((v) => v.id === kind)!;
+    download(`${fileBase()}-${kind}.svg`, new Blob([serializeProject(variant.project)], { type: 'image/svg+xml' }));
+    download(`${fileBase()}-${kind}-1024.png`, await svgToPng(serializeProject(variant.project, 1024), 1024));
+    flash(kind === 'mono' ? '单色黑版 SVG+PNG 已导出' : '反白版 SVG+PNG 已导出');
+  };
+  const exportScales = async () => {
+    for (const [label, size] of [['@1x', 512], ['@2x', 1024], ['@3x', 1536]] as [string, number][]) {
+      download(`${fileBase()}${label}.png`, await svgToPng(serializeProject(displayProject, size), size));
+    }
+    flash('@1x/@2x/@3x PNG 已导出（512/1024/1536）');
+  };
+  const pickColorAt = async (pt: Pt) => {
+    try {
+      const blob = await svgToPng(serializeProject(displayProject, 1024), 1024);
+      const bmp = await createImageBitmap(blob);
+      const canvas = document.createElement('canvas');
+      canvas.width = 1024; canvas.height = Math.round(1024 * dims.h / dims.w);
+      const ctx = canvas.getContext('2d')!;
+      ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+      const px = Math.round(pt[0] / dims.w * canvas.width), py = Math.round(pt[1] / dims.h * canvas.height);
+      const [r, g, b, a] = ctx.getImageData(Math.min(px, 1023), Math.min(py, canvas.height - 1), 1, 1).data;
+      if (a < 10) { flash('该处透明，未取色'); return; }
+      const hex = `#${[r, g, b].map((c) => c.toString(16).padStart(2, '0')).join('').toUpperCase()}`;
+      if (selected) patchLayer(selected.id, { c1: hex, fillType: 'solid', swatchId: undefined });
+      mutate((p) => { p.swatches = [...(p.swatches ?? []), newSwatch(hex, '吸管取色')]; });
+      flash(`吸管取色 ${colorReadout(hex)}，已应用并加入色板`);
+      setTool('select');
+    } catch { flash('取色失败'); }
+  };
+
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      const file = [...(e.clipboardData?.files ?? [])][0];
+      if (file && file.type.startsWith('image/')) { placeImageFile(file); return; }
+      const text = e.clipboardData?.getData('text') ?? '';
+      if (text.includes('<svg')) importSvgText(text, '剪贴板');
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+      const mod = e.metaKey || e.ctrlKey;
+      if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
+      if (typing) return;
+      if (tool === 'pen') {
+        if (e.key === 'Escape') { setPenDraft([]); setTool('select'); return; }
+        if (e.key === 'Enter') { e.preventDefault(); finishPen(penDraft.length >= 3); return; }
+      }
+      if (e.key.toLowerCase() === 'p' && !mod) { setTool('pen'); flash('钢笔：点击落锚点，拖动拉手柄，点首锚点或 Enter 闭合，Esc 取消'); return; }
+      if (e.key.toLowerCase() === 'v' && !mod) { setTool('select'); setPenDraft([]); return; }
+      if (e.key.toLowerCase() === 'h' && !mod) { setTool('hand'); setPenDraft([]); return; }
+      if ((e.key.toLowerCase() === 'g' && !mod) || (mod && e.key === ';')) {
+        e.preventDefault();
+        mutate((p) => {
+          const gd = p.guideDisplay ?? DEFAULT_GUIDE_DISPLAY;
+          p.guideDisplay = { ...gd, visible: !gd.visible };
+        });
+        flash('构造辅助层显示已切换（G）');
+        return;
+      }
+      if (mod && e.key.toLowerCase() === 'd') {
+        e.preventDefault();
+        if (e.shiftKey) repeatTransform(); else duplicateSelected();
+        return;
+      }
+      if (mod && e.altKey && e.key.toLowerCase() === 'c') { e.preventDefault(); copyStyle(); return; }
+      if (mod && e.altKey && e.key.toLowerCase() === 'v') { e.preventDefault(); pasteStyle(); return; }
+      if (mod && e.key.toLowerCase() === 'g') {
+        e.preventDefault();
+        if (e.shiftKey) ungroupSelected(); else groupSelected();
+        return;
+      }
+      if (mod && (e.key === ']' || e.key === '[') && selectedId) {
+        e.preventDefault();
+        moveLayerOrder(selectedId, e.key === ']' ? 1 : -1);
+        return;
+      }
+      if (e.key.toLowerCase() === 'i' && !mod) { setTool('eyedropper'); flash('吸管：点击画布取色，应用到选中图层并加入色板'); return; }
+      if (e.key === '?' && !mod) { setHelpOpen(true); return; }
+      if (!selectedIds.length) return;
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault();
+        // 选中锚点时优先删锚点
+        const layer = projectRef.current.layers.find((l) => l.id === selectedId);
+        if (layer?.type === 'path' && layer.pathAnchors && selectedAnchor !== null && layer.pathAnchors.length > 2) {
+          patchLayer(layer.id, {
+            pathAnchors: layer.pathAnchors.filter((_, i) => i !== selectedAnchor),
+            pathPolygons: undefined,
+          });
+          setSelectedAnchor(null);
+          flash('锚点已删除');
+          return;
+        }
+        deleteSelected();
+        return;
+      }
+      const step = e.shiftKey ? 10 : 1;
+      const moves: Record<string, [number, number]> = {
+        ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step],
+      };
+      const m = moves[e.key];
+      if (m) {
+        e.preventDefault();
+        mutate((p) => {
+          for (const l of p.layers) if (selectedIds.includes(l.id) && !l.locked) { l.x += m[0]; l.y += m[1]; }
+        }, 'nudge-group');
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedIds, selectedAnchor, tool, penDraft]);
+
+  /* 演示场景（?demo=...，截图与验收用） */
   const demoDoneRef = useRef(false);
   useEffect(() => {
     if (demoDoneRef.current) return;
@@ -933,6 +1233,30 @@ export default function App() {
       setLeftTab('layers');
       if (demo === 'sheet') setSheetPreview(true);
       setTimeout(() => document.getElementById('construction-panel')?.scrollIntoView({ block: 'start' }), 350);
+    } else if (demo === 'essentials' || demo === 'typography' || demo === 'color' || demo === 'variants' || demo === 'guidelines') {
+      const mark = makeLayer('star', {
+        name: '星形标记', x: 142, y: 212, w: 420, h: 420, sides: 5, innerRatio: 0.48,
+        fillType: 'gradient', c1: '#FDBA74', c2: '#D92D20', angle: 135,
+        gradientStops: [{ offset: 0, color: '#FDE68A' }, { offset: 0.55, color: '#F97316' }, { offset: 1, color: '#D92D20' }],
+      });
+      const ring = makeLayer('ring', { name: '轨道环', x: 102, y: 172, w: 500, h: 500, radius: 26, fillType: 'solid', c1: '#23201B' });
+      const word = makeLayer('text', {
+        name: '字标', text: 'Lumo\nStudio', x: 620, y: 300, w: 340, h: 260,
+        fontSize: 118, fontWeight: 800, fontFamily: 'inter', letterSpacing: -2, lineHeight: 1.05,
+        textAlign: 'left', fillType: 'solid', c1: '#23201B',
+      });
+      const p = cloneProject(projectRef.current);
+      p.name = 'Lumo'; p.mode = 'logo';
+      p.bg = { transparent: true, fillType: 'solid', c1: '#FFFFFF', c2: '#FFFFFF', angle: 0, radius: 0 };
+      p.layers = [ring, mark, word];
+      p.swatches = [newSwatch('#D92D20', '品牌红'), newSwatch('#F97316', '活力橙'), newSwatch('#23201B', '墨黑'), newSwatch('#2563EB', '科技蓝')];
+      mark.swatchId = p.swatches[0].id;
+      apply(p, { history: false });
+      setSelectedId(demo === 'typography' ? word.id : mark.id);
+      setLeftTab('layers');
+      if (demo === 'color') setRightTab('system');
+      if (demo === 'variants') setRightTab('variants');
+      if (demo === 'guidelines') setGuidelinesPreview(true);
     } else if (demo === 'trace') {
       const size = 512;
       const canvas = document.createElement('canvas');
@@ -1164,7 +1488,7 @@ export default function App() {
           <span className="brand-mark" aria-hidden>
             <svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 2 C13.4 8.6 15.4 10.6 22 12 C15.4 13.4 13.4 15.4 12 22 C10.6 15.4 8.6 13.4 2 12 C8.6 10.6 10.6 8.6 12 2 Z" fill="#D92D20" /></svg>
           </span>
-          <div><strong>LogoStudio</strong><small>v0.3.1</small></div>
+          <div><strong>LogoStudio</strong><small>v0.3.2</small></div>
         </div>
         <input className="project-name" value={project.name} aria-label="工程名"
           onChange={(e) => mutate((p) => { p.name = e.target.value; }, 'rename-project')} />
@@ -1177,6 +1501,8 @@ export default function App() {
           <button className={tool === 'select' ? 'on' : ''} onClick={() => { setTool('select'); setPenDraft([]); }}>选择 V</button>
           <button className={tool === 'pen' ? 'on' : ''} onClick={() => { setTool('pen'); flash('钢笔：点击落锚点，拖动拉手柄，点首锚点或 Enter 闭合，Esc 取消'); }}>钢笔 P</button>
           <button className={tool === 'hand' ? 'on' : ''} title="抓手：拖动画布平移，双击工具轨复位" onClick={() => setTool('hand')}>抓手 H</button>
+          <button className={tool === 'eyedropper' ? 'on' : ''} title="吸管取色 I：点击画布取色"
+            onClick={() => { setTool('eyedropper'); flash('吸管：点击画布取色'); }}>吸管 I</button>
         </div>
         <div className="tool-group">
           <button className="btn icon" title="撤销 Ctrl+Z" disabled={hist.past === 0} onClick={undo}>↩</button>
@@ -1188,6 +1514,12 @@ export default function App() {
           <span className="zoom-label">{Math.round(zoom * 100)}%</span>
           <button className="btn icon" title="放大" onClick={() => setZoom((z) => Math.min(2.2, z + 0.1))}>+</button>
           <button className="btn" onClick={fitZoom}>适配</button>
+          <button className="btn zoom-extra" title="100% 显示" onClick={() => setZoom(1)}>100%</button>
+          <button className="btn zoom-extra" title="缩放到选中图层" disabled={!selected} onClick={() => {
+            if (!selected) return;
+            setZoom(Math.max(0.3, Math.min(2.2, (BASE * 0.8) / Math.max(selected.w, selected.h))));
+            setPan({ x: 0, y: 0 });
+          }}>选区</button>
         </div>
         <div className="tool-group">
           <button className={`btn toggle${gridMode === 'fine' ? ' on' : ''}`} title={`细网格 ${gridStep}px`}
@@ -1201,6 +1533,19 @@ export default function App() {
           <button className={`btn toggle${deconstruct ? ' on' : ''}`}
             title="解构视图：灰填充 + 黑构造线（强制显示辅助层），再点恢复彩色"
             onClick={() => setDeconstruct((v) => !v)}>解构视图</button>
+          <button className={`btn toggle${wireframe ? ' on' : ''}`} title="线框/轮廓视图"
+            onClick={() => setWireframe((v) => !v)}>线框</button>
+          <button className={`btn toggle${showRulers ? ' on' : ''}`} title="标尺（从标尺拖出构造线）"
+            onClick={() => setShowRulers((v) => !v)}>标尺</button>
+          <button className={`btn toggle${snapGrid ? ' on' : ''}`} title={`吸附到 ${gridStep}px 网格`}
+            onClick={() => setSnapGrid((v) => !v)}>吸附网格</button>
+          <select className="symmetry-select" value={symmetry} title="对称绘制：新增形状/钢笔自动镜像一份"
+            onChange={(e) => setSymmetry(e.target.value as typeof symmetry)}>
+            <option value="off">对称关</option>
+            <option value="vertical">竖轴对称</option>
+            <option value="horizontal">横轴对称</option>
+          </select>
+          <button className="btn zoom-extra" title="快捷键表（?）" onClick={() => setHelpOpen(true)}>快捷键</button>
         </div>
         <div className="seg compact appearance-seg" title="外观变体预览">
           {([['default', 'Default'], ['dark', 'Dark'], ['clear', 'Clear'], ['tinted', 'Tinted']] as [Appearance, string][]).map(([id, label]) => (
@@ -1233,6 +1578,13 @@ export default function App() {
                 download(`${fileBase()}-showcase.html`, new Blob([buildShowcaseHtml(svg, project.name)], { type: 'text/html' }));
                 setExportOpen(false); flash('交互式展示 HTML 已导出');
               }}>交互式展示 HTML</button>
+              <span className="export-head">交付</span>
+              <button onClick={() => { exportPdf(); setExportOpen(false); }}>矢量 PDF</button>
+              <button onClick={() => { void exportMonoReversed('mono'); setExportOpen(false); }}>单色黑版 SVG+PNG</button>
+              <button onClick={() => { void exportMonoReversed('reversed'); setExportOpen(false); }}>反白版 SVG+PNG</button>
+              <button onClick={() => { void exportScales(); setExportOpen(false); }}>PNG @1x/@2x/@3x</button>
+              <button onClick={() => { setGuidelinesPreview(true); setExportOpen(false); }}>品牌规范预览</button>
+              <button onClick={() => { exportGuidelines(); setExportOpen(false); }}>品牌规范 HTML（可打印）</button>
               <span className="export-head">构造图纸（辅助层始终包含）</span>
               <button onClick={() => { exportSheetSvg(); setExportOpen(false); }}>构造图纸 SVG</button>
               <button onClick={() => { void exportSheetPng(); setExportOpen(false); }}>构造图纸 PNG 2048</button>
@@ -1357,6 +1709,26 @@ export default function App() {
                   {filteredGlyphs.length === 0 && <p className="hint">没有匹配的图标。</p>}
                 </div>
               </>
+            )}
+            {leftTab === 'components' && (
+              <section className="import-panel">
+                <h3>导入</h3>
+                <p className="hint">SVG 解析为可编辑图层；图片置入为图片图层；也可直接 Ctrl+V 粘贴 SVG/图片。</p>
+                <div className="draw-row">
+                  <label className="btn small">导入 SVG
+                    <input type="file" accept=".svg,image/svg+xml" hidden
+                      onChange={async (e) => { const f = e.target.files?.[0]; if (f) importSvgText(await f.text(), '文件'); e.target.value = ''; }} />
+                  </label>
+                  <label className="btn small">置入图片
+                    <input type="file" accept="image/*" hidden
+                      onChange={(e) => { const f = e.target.files?.[0]; if (f) placeImageFile(f); e.target.value = ''; }} />
+                  </label>
+                  <label className="btn small">图片提取色板
+                    <input type="file" accept="image/*" hidden
+                      onChange={(e) => { const f = e.target.files?.[0]; if (f) void extractPaletteFromFile(f); e.target.value = ''; }} />
+                  </label>
+                </div>
+              </section>
             )}
             {leftTab === 'components' && (
               <section className="trace-panel" id="trace-panel">
@@ -1649,6 +2021,30 @@ export default function App() {
                   })}
                 </svg>
               )}
+              {showRulers && <>
+                <div className="ruler ruler-x" title="从标尺向下拖出横构造线"
+                  style={{ backgroundSize: `${64 * scale}px 100%` }}
+                  onPointerDown={(e) => {
+                    const pt = boardPoint(e.clientX, e.clientY);
+                    addGuides([makeGuide('line', { name: '标尺横线', ...lineFromPoints(0, Math.max(0, pt[1]), 0) })], '已从标尺拖出横构造线（可拖动）');
+                  }}>
+                  {Array.from({ length: Math.floor(dims.w / 128) + 1 }, (_, i) => (
+                    <span key={i} style={{ left: i * 128 * scale }}>{i * 128}</span>
+                  ))}
+                </div>
+                <div className="ruler ruler-y" title="从标尺向右拖出竖构造线"
+                  style={{ backgroundSize: `100% ${64 * scale}px` }}
+                  onPointerDown={(e) => {
+                    const pt = boardPoint(e.clientX, e.clientY);
+                    addGuides([makeGuide('line', { name: '标尺竖线', ...lineFromPoints(Math.max(0, pt[0]), 0, 90) })], '已从标尺拖出竖构造线（可拖动）');
+                  }}>
+                  {Array.from({ length: Math.floor(dims.h / 128) + 1 }, (_, i) => (
+                    <span key={i} style={{ top: i * 128 * scale }}>{i * 128}</span>
+                  ))}
+                </div>
+              </>}
+              {smartLines.x !== undefined && <div className="smart-line vertical" style={{ left: smartLines.x * scale }} />}
+              {smartLines.y !== undefined && <div className="smart-line horizontal" style={{ top: smartLines.y * scale }} />}
               {marquee && (
                 <div className="marquee" style={{
                   left: Math.min(marquee.x0, marquee.x1) * scale,
@@ -1809,6 +2205,28 @@ export default function App() {
                   <button className="btn small" disabled={!selectedIds.length} onClick={() => runRadiusUnify('selected')}>统一选中</button>
                   <button className="btn small" onClick={() => runRadiusUnify('all')}>统一全部</button>
                 </div>
+                <div className="draw-grid">
+                  <button className="btn small" disabled={selectedIds.length < 2} title="Ctrl+G" onClick={groupSelected}>编组</button>
+                  <button className="btn small" disabled={!selectedIds.length} title="Ctrl+Shift+G" onClick={ungroupSelected}>解组</button>
+                  <button className="btn small" disabled={!selected} title="Ctrl+Alt+C" onClick={copyStyle}>复制样式</button>
+                  <button className="btn small" disabled={!selectedIds.length} title="Ctrl+Alt+V" onClick={pasteStyle}>粘贴样式</button>
+                  <button className="btn small" disabled={!selectedIds.length} title="Ctrl+Shift+D：按上次偏移复制" onClick={repeatTransform}>重复变换</button>
+                  <button className="btn small" disabled={!selected || selected.type !== 'text'}
+                    title="Inter Bold 拉丁字形转矢量轮廓" onClick={() => void textToOutlineLayer()}>文字转轮廓</button>
+                  <button className="btn small" disabled={!selected || selected.type !== 'text'}
+                    title="中文兜底：渲染后描摹，精度近似" onClick={() => void textTraceOutline()}>描摹近似轮廓</button>
+                  <button className="btn small" title="版本快照（本地保存，可恢复）" onClick={saveSnapshot}>存快照</button>
+                </div>
+                <h4 className="sub-h">字标组合预设</h4>
+                <div className="draw-grid">
+                  {([['horizontal', '横版组合'], ['vertical', '竖版组合'], ['wordmark', '纯字标'], ['mark', '纯图形']] as const).map(([kind, label]) => (
+                    <button key={kind} className="btn small" onClick={() => {
+                      apply(wordmarkLockup(projectRef.current, kind));
+                      setSelectedIds([]);
+                      flash(`已应用字标组合：${label}（可撤销）`);
+                    }}>{label}</button>
+                  ))}
+                </div>
                 {selectedIds.length > 1 && (
                   <div className="draw-row">
                     <button className="btn small" onClick={duplicateSelected}>复制所选</button>
@@ -1866,6 +2284,42 @@ export default function App() {
             ))}
             {rightTab === 'system' && (
               <section>
+                <h3>全局色板 Swatches</h3>
+                <p className="hint">点色块应用到选中图层并建立引用；改色板颜色会传播到所有引用图层。CMYK 为近似换算；Pantone 为专有数据不提供色号。</p>
+                <div className="swatch-list">
+                  {(project.swatches ?? []).map((sw) => (
+                    <div key={sw.id} className="swatch-row">
+                      <button className="swatch-main" title={`${colorReadout(sw.color)}，点击应用到选中`}
+                        onClick={() => applySwatch(sw.id)}>
+                        <span className="swatch big" style={{ background: sw.color }} />
+                        <span className="palette-meta"><b>{sw.name}</b><small>{colorReadout(sw.color)}</small></span>
+                      </button>
+                      <input type="color" value={sw.color} title="编辑色板（传播到引用图层）"
+                        onChange={(e) => editSwatch(sw.id, e.target.value.toUpperCase())} />
+                      <button className="mini danger" onClick={() => mutate((p) => {
+                        p.swatches = (p.swatches ?? []).filter((x) => x.id !== sw.id);
+                      })}>删</button>
+                    </div>
+                  ))}
+                  {(project.swatches ?? []).length === 0 && <p className="hint">暂无全局色：用吸管取色、图片提取，或从选中图层添加。</p>}
+                </div>
+                <div className="draw-row">
+                  <button className="btn small" disabled={!selected} onClick={() => selected && mutate((p) => {
+                    p.swatches = [...(p.swatches ?? []), newSwatch(selected.c1, selected.name)];
+                  })}>选中色加入色板</button>
+                  <button className="btn small" disabled={!(project.swatches?.length)} onClick={() => {
+                    download(`${fileBase()}-palette.gpl`, new Blob([swatchesToGpl(project.swatches ?? [], project.name)], { type: 'text/plain' }));
+                    flash('GPL 色板已导出');
+                  }}>导出 GPL</button>
+                  <button className="btn small" disabled={!(project.swatches?.length)} onClick={() => {
+                    download(`${fileBase()}-palette.json`, new Blob([swatchesToJson(project.swatches ?? [])], { type: 'application/json' }));
+                    flash('JSON 色板已导出');
+                  }}>导出 JSON</button>
+                  <button className="btn small" disabled={!(project.swatches?.length)} onClick={() => {
+                    download(`${fileBase()}-palette.ase`, new Blob([swatchesToAse(project.swatches ?? []) as BlobPart], { type: 'application/octet-stream' }));
+                    flash('ASE 色板已导出（Adobe）');
+                  }}>导出 ASE</button>
+                </div>
                 <h3>配色 Token</h3>
                 <p className="hint">点色卡应用到{selected ? '选中图层' : '背景'}；「整图」一键换色，「背景」强制应用到背景。</p>
                 <div className="palette-list">
@@ -1916,6 +2370,35 @@ export default function App() {
             )}
             {rightTab === 'variants' && (
               <section>
+                <h3>标志变体</h3>
+                <p className="hint">主标志/横版/竖版/图标/单色/反白，点选载入编辑（可撤销）。</p>
+                <div className="variant-grid">
+                  {generateLogoVariants(project).map((v) => (
+                    <button key={v.id} className="tpl-card" title={`载入${v.label}`}
+                      onClick={() => { apply(cloneProject(v.project)); setSelectedIds([]); flash(`已载入${v.label}变体`); }}>
+                      <span className={`tpl-thumb${v.project.bg.transparent ? ' checker' : ''}`}
+                        dangerouslySetInnerHTML={{ __html: serializeProject(v.project, 160) }} />
+                      <span className="tpl-name">{v.label}</span>
+                    </button>
+                  ))}
+                </div>
+                <h3>版本快照</h3>
+                <p className="hint">本地自动保存工程（刷新/崩溃后恢复上次状态）；快照为命名版本，可恢复。</p>
+                <button className="btn wide" onClick={saveSnapshot}>保存当前快照</button>
+                <div className="layer-list">
+                  {snapshots.map((snap) => (
+                    <div key={snap.id} className="layer-row">
+                      <span className="layer-name-static">{snap.name}</span>
+                      <button className="mini" onClick={() => restoreSnapshot(snap.id)}>恢复</button>
+                      <button className="mini danger" onClick={() => {
+                        const next = snapshots.filter((x) => x.id !== snap.id);
+                        setSnapshots(next);
+                        try { localStorage.setItem('logostudio-snapshots', JSON.stringify(next)); } catch { /* ignore */ }
+                      }}>删</button>
+                    </div>
+                  ))}
+                  {snapshots.length === 0 && <p className="hint">暂无快照。</p>}
+                </div>
                 <h3>概念变体 Concept variants</h3>
                 <p className="hint">从当前设计一键生成 6 个变体（配色 + 效果 + 背景），点选应用，可撤销。</p>
                 <button className="btn primary wide" onClick={() => setVariants(generateVariants(projectRef.current))}>生成 6 个变体</button>
@@ -1942,6 +2425,16 @@ export default function App() {
                     {c.status === 'warn' && <small>修复：{c.fix}</small>}
                   </article>
                 ))}
+                <h3>交付导出</h3>
+                <div className="draw-grid">
+                  <button className="btn small" onClick={exportPdf}>矢量 PDF</button>
+                  <button className="btn small" onClick={() => void exportMonoReversed('mono')}>单色黑版</button>
+                  <button className="btn small" onClick={() => void exportMonoReversed('reversed')}>反白版</button>
+                  <button className="btn small" onClick={() => void exportScales()}>@1x/@2x/@3x</button>
+                  <button className="btn small" onClick={() => setGuidelinesPreview(true)}>品牌规范预览</button>
+                  <button className="btn small" onClick={exportGuidelines}>品牌规范 HTML</button>
+                </div>
+                <p className="hint">EPS 不导出（专有生态格式），请用 SVG/PDF；Pantone 色号为专有数据，不提供近似冒充。</p>
                 <h3>外观变体导出</h3>
                 <p className="hint">核心形状不变，切换顶栏 Default/Dark/Clear/Tinted 后用导出菜单导出 PNG/SVG。</p>
                 <div className="row-2">
@@ -1953,6 +2446,48 @@ export default function App() {
           </div>
         </aside>
       </div>
+      {helpOpen && (
+        <div className="sheet-preview-backdrop" onClick={() => setHelpOpen(false)}>
+          <div className="sheet-preview help-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="sheet-preview-head"><b>键盘快捷键</b>
+              <span className="hint">撤销历史 {hist.past} 步可撤销 / {hist.future} 步可重做；命名版本见「变体」页快照</span>
+              <button className="btn small" onClick={() => setHelpOpen(false)}>关闭</button></div>
+            <div className="help-body">
+              {([
+                ['V / P / H / I', '选择 / 钢笔 / 抓手 / 吸管取色'],
+                ['G 或 Ctrl+;', '显示/隐藏构造辅助层'],
+                ['Ctrl+Z / Ctrl+Shift+Z', '撤销 / 重做'],
+                ['Ctrl+D / Ctrl+Shift+D', '复制 / 重复变换复制'],
+                ['Ctrl+G / Ctrl+Shift+G', '编组 / 解组'],
+                ['Ctrl+Alt+C / Ctrl+Alt+V', '复制样式 / 粘贴样式'],
+                ['Ctrl+] / Ctrl+[', '上移一层 / 下移一层'],
+                ['Shift+点选 / 拖框', '多选'],
+                ['方向键（Shift ×10）', '微调位置'],
+                ['Delete', '删除图层（选中锚点时删锚点）'],
+                ['Alt+点击锚点', '平滑/尖角切换'],
+                ['双击路径段', '插入锚点'],
+                ['Enter / Esc（钢笔）', '闭合路径 / 取消'],
+                ['Ctrl+V', '粘贴 SVG 或图片为图层'],
+                ['?', '打开本表'],
+              ] as [string, string][]).map(([key, desc]) => (
+                <div key={key} className="help-row"><kbd>{key}</kbd><span>{desc}</span></div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+      {guidelinesPreview && (
+        <div className="sheet-preview-backdrop" onClick={() => setGuidelinesPreview(false)}>
+          <div className="sheet-preview guidelines-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="sheet-preview-head"><b>品牌规范预览</b>
+              <span className="hint">主标志/变体/安全区/品牌色/字体/构造图/错误用法</span>
+              <button className="btn small" onClick={exportGuidelines}>导出 HTML</button>
+              <button className="btn small" onClick={() => setGuidelinesPreview(false)}>关闭</button></div>
+            <iframe className="guidelines-frame" title="品牌规范"
+              srcDoc={buildBrandGuidelinesHtml(project)} />
+          </div>
+        </div>
+      )}
       {sheetPreview && (
         <div className="sheet-preview-backdrop" onClick={() => setSheetPreview(false)}>
           <div className="sheet-preview" onClick={(e) => e.stopPropagation()}>

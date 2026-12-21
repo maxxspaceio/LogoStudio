@@ -330,4 +330,61 @@ ok(inspirationSeeds.some((x) => x.id === 'style-construction-grid' && x.note.inc
   '灵感库构造图风格卡（含黄金比例诚实注记）');
 
 
+console.log('== v0.3.2 必备：颜色/形状/导入/变体/交付/转轮廓 ==');
+const ess = await import('../src/essentials.ts');
+const model = await import('../src/model.ts');
+ok(JSON.stringify(ess.rgbToCmyk(ess.hexToRgb('#FF0000'))) === JSON.stringify({ c: 0, m: 100, y: 100, k: 0 }),
+  'CMYK 换算：纯红 = 0/100/100/0');
+ok(ess.rgbToCmyk(ess.hexToRgb('#000000')).k === 100 && ess.hexToRgb('#D92D20').r === 217, 'HEX/RGB/CMYK 读数');
+const starPts = model.starPath(200, 200, 5, 0.45).match(/L/g).length;
+ok(starPts === 9, '星形路径 5 角 = 10 顶点');
+ok(model.polygonPath(200, 200, 6).match(/L/g).length === 5, '多边形路径 6 边');
+ok(model.roundedRectPath(200, 100, [10, 20, 30, 40]).includes('A40 40'), '四角独立半径路径');
+const gradLayer = makeLayer('rect', {
+  fillType: 'gradient', gradientType: 'radial',
+  gradientStops: [{ offset: 0, color: '#FFFFFF' }, { offset: 0.5, color: '#F97316' }, { offset: 1, color: '#D92D20' }],
+});
+const gradSvg = ser2({ ...penProject, layers: [gradLayer] });
+ok(gradSvg.includes('radialGradient') && gradSvg.includes('offset="0.5"'), '渐变色标+径向序列化');
+const imported = ess.parseSvgToLayers(
+  '<svg viewBox="0 0 100 100"><rect x="10" y="10" width="40" height="40" rx="6" fill="#FF0000"/>'
+  + '<circle cx="70" cy="30" r="15" fill="#00FF00"/><path d="M10 80 L50 60 L90 80 Z" fill="#0000FF"/>'
+  + '<text x="50" y="95" font-size="12">Lumo</text></svg>');
+ok(imported.length === 4 && imported[0].type === 'rect' && imported[1].type === 'circle'
+  && imported[3].type === 'text' && imported[3].text === 'Lumo', 'SVG 导入解析为可编辑图层（rect/circle/path/text）');
+ok(imported[0].x > 80 && imported[0].w > 300, 'SVG 导入按 viewBox 缩放到 1024');
+const variants2 = ess.generateLogoVariants(templates[0].project);
+ok(variants2.length === 6 && variants2.map((v) => v.id).join(',') === 'primary,horizontal,vertical,icon,mono,reversed',
+  '标志变体 6 种（主/横/竖/图标/单色/反白）');
+ok(variants2[4].project.layers.every((l) => l.c1 === '#141414'), '单色变体全黑');
+const lockup = ess.wordmarkLockup(templates[0].project, 'horizontal');
+ok(lockup.mode === 'horizontal' && lockup.layers.some((l) => l.type === 'text'), '字标横版组合预设');
+const guideHtml = ess.buildBrandGuidelinesHtml({ ...templates[0].project, swatches: [ess.newSwatch('#D92D20', '品牌红')] });
+ok(guideHtml.includes('品牌规范') && guideHtml.includes('安全区') && guideHtml.includes('错误用法')
+  && guideHtml.includes('CMYK') && guideHtml.includes('不要拉伸'), '品牌规范含安全区/色值/错误用法');
+const pdf = ess.buildVectorPdf(templates[0].project);
+ok(new TextDecoder().decode(pdf.slice(0, 8)) === '%PDF-1.4' && pdf.length > 500, '矢量 PDF 生成（%PDF 头）');
+const ase = ess.swatchesToAse([ess.newSwatch('#D92D20', '品牌红')]);
+ok(new TextDecoder().decode(ase.slice(0, 4)) === 'ASEF', 'ASE 色板二进制头');
+ok(ess.swatchesToGpl([ess.newSwatch('#FF0000', '红')]).includes('255 0 0'), 'GPL 色板导出');
+const fakePixels = new Uint8ClampedArray(400 * 4);
+for (let i = 0; i < 400; i++) {
+  const c = i < 300 ? [217, 45, 32] : [37, 99, 235];
+  fakePixels.set([...c, 255], i * 4);
+}
+ok(ess.extractPalette(fakePixels, 2)[0] === '#D92D20', '图片主色提取');
+const { textToOutline } = await import('../src/textOutline.ts');
+const { readFileSync } = await import('node:fs');
+const fontBuf = readFileSync(new URL('../node_modules/@fontsource/inter/files/inter-latin-700-normal.woff', import.meta.url));
+const outline = textToOutline(fontBuf.buffer.slice(fontBuf.byteOffset, fontBuf.byteOffset + fontBuf.byteLength), 'Lumo', 120);
+ok(outline.d.length > 200 && outline.width > 100 && outline.missing.length === 0,
+  `文字转轮廓（Inter 拉丁）路径非空，宽 ${Math.round(outline.width)}`);
+const cjkOutline = textToOutline(fontBuf.buffer.slice(fontBuf.byteOffset, fontBuf.byteOffset + fontBuf.byteLength), '品牌', 120);
+ok(cjkOutline.missing.length === 2 && cjkOutline.d === '', '中文转轮廓明确报缺字（走描摹近似兜底）');
+const deliveryChecks = runChecks(templates[0].project);
+ok(['mono-test', 'tiny-16', 'clearspace', 'minsize'].every((id) => deliveryChecks.some((c) => c.id === id)),
+  '交付清单：单色/16px/安全区/最小尺寸');
+ok(ess.wireframeProject(templates[0].project).layers.every((l) => l.fillNone), '线框视图全描边无填充');
+
+
 console.log(`\n全部通过：${passed} 项断言`);

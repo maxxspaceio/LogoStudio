@@ -7,7 +7,11 @@ import { renderElement } from './elements.ts';
 
 export type LayerType =
   | 'rect' | 'circle' | 'blob' | 'spark' | 'ring' | 'pill' | 'triangle'
-  | 'heart' | 'leaf' | 'wave' | 'glyph' | 'text' | 'mascot' | 'svg' | 'element' | 'path';
+  | 'heart' | 'leaf' | 'wave' | 'glyph' | 'text' | 'mascot' | 'svg' | 'element' | 'path'
+  | 'polygon' | 'star' | 'arc' | 'line' | 'image';
+
+export interface GradientStop { offset: number; color: string }
+export interface Swatch { id: string; name: string; color: string }
 
 /** 钢笔锚点：0..100 归一化坐标（随图层盒缩放），手柄为相对锚点的偏移。 */
 export interface PathAnchor {
@@ -29,6 +33,17 @@ export interface Layer {
   visible: boolean;
   locked: boolean;
   flipX: boolean;
+  flipY?: boolean;
+  groupId?: string;
+  /** 全局色板引用：编辑色板时传播到引用图层 c1 */
+  swatchId?: string;
+  gradientStops?: GradientStop[];
+  gradientType?: 'linear' | 'radial';
+  /** rect 四角半径 [左上,右上,右下,左下]，缺省用 radius */
+  cornerRadii?: [number, number, number, number];
+  sides?: number; // polygon/star 边数
+  innerRatio?: number; // star 内半径比
+  imageDataUrl?: string;
   /** 填充：solid 用 c1，gradient 用 c1→c2 + angle */
   fillType: 'solid' | 'gradient';
   c1: string; c2: string; angle: number;
@@ -46,6 +61,7 @@ export interface Layer {
   elementId?: string;
   // text
   text?: string; fontSize?: number; fontWeight?: number; fontFamily?: string; letterSpacing?: number;
+  lineHeight?: number; textAlign?: 'left' | 'center' | 'right';
   // mascot face
   eyes?: FaceEyes; mouth?: FaceMouth; cheeks?: boolean;
   // raw svg (AI 载入)
@@ -129,6 +145,7 @@ export interface Project {
   /** 构造辅助层（构造图），普通导出不包含 */
   guides?: Guide[];
   guideDisplay?: GuideDisplay;
+  swatches?: Swatch[];
   construction?: ConstructionSheet;
 }
 
@@ -192,6 +209,10 @@ export function validateProject(v: unknown): Project | null {
       color: typeof p.guideDisplay.color === 'string' ? p.guideDisplay.color : DEFAULT_GUIDE_DISPLAY.color,
       locked: p.guideDisplay.locked === true,
     } : undefined,
+    swatches: Array.isArray(p.swatches)
+      ? p.swatches.filter((x) => x && typeof x.color === 'string')
+        .map((x) => ({ id: String(x.id ?? uid()), name: String(x.name ?? '色板'), color: x.color }))
+      : undefined,
     construction: p.construction && typeof p.construction === 'object' ? {
       designer: String(p.construction.designer ?? 'LogoStudio'),
       brand: String(p.construction.brand ?? ''),
@@ -281,6 +302,12 @@ export const effectStyles: EffectStyle[] = [
 export const radiusTokens = [0, 24, 48, 96, 160, 228, 320, 480];
 
 export const typePresets: { id: string; name: string; family: string; weight: number; spacing: number }[] = [
+  { id: 'inter', name: 'Inter 现代', family: "'Inter',system-ui,-apple-system,'PingFang SC','Microsoft YaHei',sans-serif", weight: 700, spacing: -2 },
+  { id: 'helvetica', name: 'Helvetica 经典', family: "'Helvetica Neue',Helvetica,Arial,'PingFang SC',sans-serif", weight: 700, spacing: -1 },
+  { id: 'futura', name: '几何无衬线', family: "Futura,'Century Gothic','PingFang SC',sans-serif", weight: 600, spacing: 4 },
+  { id: 'pingfang', name: '苹方/雅黑', family: "'PingFang SC','Microsoft YaHei',system-ui,sans-serif", weight: 600, spacing: 0 },
+  { id: 'songti', name: '宋体', family: "'Songti SC','SimSun',Georgia,serif", weight: 700, spacing: 2 },
+  { id: 'kaiti', name: '楷体', family: "'Kaiti SC','KaiTi',serif", weight: 600, spacing: 2 },
   { id: 'rounded', name: '圆润粗体', family: "'SF Pro Rounded',system-ui,-apple-system,'PingFang SC','Microsoft YaHei',sans-serif", weight: 800, spacing: -2 },
   { id: 'grotesk', name: '现代无衬线', family: "system-ui,-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif", weight: 700, spacing: -4 },
   { id: 'serif', name: '衬线编辑', family: "Georgia,'Songti SC','SimSun',serif", weight: 700, spacing: 0 },
@@ -399,14 +426,55 @@ export function pathLayerD(l: Layer): string {
   return '';
 }
 
+export function polygonPath(w: number, h: number, sides: number): string {
+  const pts: string[] = [];
+  for (let i = 0; i < sides; i++) {
+    const a = (i / sides) * Math.PI * 2 - Math.PI / 2;
+    pts.push(`${i === 0 ? 'M' : 'L'}${n(w / 2 + Math.cos(a) * w / 2)} ${n(h / 2 + Math.sin(a) * h / 2)}`);
+  }
+  return `${pts.join(' ')} Z`;
+}
+export function starPath(w: number, h: number, points: number, innerRatio: number): string {
+  const pts: string[] = [];
+  for (let i = 0; i < points * 2; i++) {
+    const a = (i / (points * 2)) * Math.PI * 2 - Math.PI / 2;
+    const r = i % 2 === 0 ? 0.5 : 0.5 * innerRatio;
+    pts.push(`${i === 0 ? 'M' : 'L'}${n(w / 2 + Math.cos(a) * w * r * 2 / 2)} ${n(h / 2 + Math.sin(a) * h * r * 2 / 2)}`);
+  }
+  return `${pts.join(' ')} Z`;
+}
+export function arcPath(w: number, h: number, sw: number): string {
+  const r = Math.max(8, Math.min(w, h) / 2 - sw / 2);
+  const cx = w / 2, cy = h / 2;
+  return `M${n(cx - r)} ${n(cy)} A${n(r)} ${n(r)} 0 1 1 ${n(cx + r)} ${n(cy)}`;
+}
+export function roundedRectPath(w: number, h: number, radii: [number, number, number, number]): string {
+  const [tl, tr, br, bl] = radii.map((r) => Math.max(0, Math.min(r, w / 2, h / 2)));
+  return `M${n(tl)} 0 H${n(w - tr)} A${n(tr)} ${n(tr)} 0 0 1 ${n(w)} ${n(tr)} V${n(h - br)} `
+    + `A${n(br)} ${n(br)} 0 0 1 ${n(w - br)} ${n(h)} H${n(bl)} A${n(bl)} ${n(bl)} 0 0 1 0 ${n(h - bl)} `
+    + `V${n(tl)} A${n(tl)} ${n(tl)} 0 0 1 ${n(tl)} 0 Z`;
+}
+
 export function serializeLayer(l: Layer, defs: string[], prefix = ''): string {
   if (!l.visible) return '';
   const gid = `${prefix}g-${l.id}`;
   const paint = l.fillNone ? 'none' : l.fillType === 'gradient' ? `url(#${gid})` : l.c1;
-  if (!l.fillNone && l.fillType === 'gradient') defs.push(gradientDef(gid, l.c1, l.c2, l.angle));
+  if (!l.fillNone && l.fillType === 'gradient') {
+    const stops = l.gradientStops?.length
+      ? [...l.gradientStops].sort((a, b) => a.offset - b.offset)
+      : [{ offset: 0, color: l.c1 }, { offset: 1, color: l.c2 }];
+    const stopSvg = stops.map((st) => `<stop offset="${n(Math.min(1, Math.max(0, st.offset)))}" stop-color="${st.color}"/>`).join('');
+    if (l.gradientType === 'radial') defs.push(`<radialGradient id="${gid}">${stopSvg}</radialGradient>`);
+    else if (l.gradientStops?.length) {
+      const rad = ((l.angle - 90) * Math.PI) / 180;
+      const x1 = 0.5 - Math.cos(rad) / 2, y1 = 0.5 - Math.sin(rad) / 2;
+      const x2 = 0.5 + Math.cos(rad) / 2, y2 = 0.5 + Math.sin(rad) / 2;
+      defs.push(`<linearGradient id="${gid}" x1="${n(x1)}" y1="${n(y1)}" x2="${n(x2)}" y2="${n(y2)}">${stopSvg}</linearGradient>`);
+    } else defs.push(gradientDef(gid, l.c1, l.c2, l.angle));
+  }
   const stroke = l.strokeWidth > 0 ? ` stroke="${l.strokeColor}" stroke-width="${n(l.strokeWidth)}" stroke-linejoin="round"` : '';
   const cx = l.x + l.w / 2, cy = l.y + l.h / 2;
-  const transform = `translate(${n(cx)} ${n(cy)}) rotate(${n(l.rotation)}) scale(${l.flipX ? -1 : 1} 1) translate(${n(-l.w / 2)} ${n(-l.h / 2)})`;
+  const transform = `translate(${n(cx)} ${n(cy)}) rotate(${n(l.rotation)}) scale(${l.flipX ? -1 : 1} ${l.flipY ? -1 : 1}) translate(${n(-l.w / 2)} ${n(-l.h / 2)})`;
   let filter = '';
   if (l.shadowBlur > 0 || l.shadowY !== 0) {
     const fid = `${prefix}s-${l.id}`;
@@ -416,9 +484,37 @@ export function serializeLayer(l: Layer, defs: string[], prefix = ''): string {
   let body = '';
   let clipShape = '';
   switch (l.type) {
-    case 'rect':
-      body = `<rect x="0" y="0" width="${n(l.w)}" height="${n(l.h)}" rx="${n(Math.min(l.radius, l.w / 2, l.h / 2))}" fill="${paint}"${stroke}/>`;
+    case 'rect': {
+      if (l.cornerRadii) {
+        const d = roundedRectPath(l.w, l.h, l.cornerRadii);
+        body = `<path d="${d}" fill="${paint}"${stroke}/>`;
+      } else {
+        body = `<rect x="0" y="0" width="${n(l.w)}" height="${n(l.h)}" rx="${n(Math.min(l.radius, l.w / 2, l.h / 2))}" fill="${paint}"${stroke}/>`;
+      }
       clipShape = body; break;
+    }
+    case 'polygon':
+      body = `<path d="${polygonPath(l.w, l.h, l.sides ?? 6)}" fill="${paint}"${stroke} stroke-linejoin="round"/>`;
+      clipShape = body; break;
+    case 'star':
+      body = `<path d="${starPath(l.w, l.h, l.sides ?? 5, l.innerRatio ?? 0.45)}" fill="${paint}"${stroke} stroke-linejoin="round"/>`;
+      clipShape = body; break;
+    case 'arc': {
+      const sw = Math.max(6, l.strokeWidth || 36);
+      body = `<path d="${arcPath(l.w, l.h, sw)}" fill="none" stroke="${paint}" stroke-width="${n(sw)}" stroke-linecap="round"/>`;
+      break;
+    }
+    case 'line': {
+      const sw = Math.max(4, l.strokeWidth || 24);
+      body = `<line x1="0" y1="${n(l.h / 2)}" x2="${n(l.w)}" y2="${n(l.h / 2)}" stroke="${paint}" stroke-width="${n(sw)}" stroke-linecap="round"/>`;
+      break;
+    }
+    case 'image':
+      body = l.imageDataUrl
+        ? `<image href="${l.imageDataUrl}" x="0" y="0" width="${n(l.w)}" height="${n(l.h)}" preserveAspectRatio="xMidYMid slice"/>`
+        : `<rect x="0" y="0" width="${n(l.w)}" height="${n(l.h)}" fill="#D4D4D8"/>`;
+      clipShape = `<rect x="0" y="0" width="${n(l.w)}" height="${n(l.h)}"/>`;
+      break;
     case 'pill':
       body = `<rect x="0" y="0" width="${n(l.w)}" height="${n(l.h)}" rx="${n(l.h / 2)}" fill="${paint}"${stroke}/>`;
       clipShape = body; break;
@@ -439,9 +535,18 @@ export function serializeLayer(l: Layer, defs: string[], prefix = ''): string {
       body = `<g transform="scale(${n(l.w / 24)} ${n(l.h / 24)})"><path d="${g.d}" ${attrs}/></g>`;
       break;
     }
-    case 'text':
-      body = `<text x="${n(l.w / 2)}" y="${n(l.h / 2)}" text-anchor="middle" dominant-baseline="central" font-family="${esc(fontFamilyOf(l.fontFamily))}" font-size="${n(l.fontSize ?? 320)}" font-weight="${l.fontWeight ?? 800}" letter-spacing="${n(l.letterSpacing ?? 0)}" fill="${paint}"${stroke}>${esc(l.text ?? '')}</text>`;
+    case 'text': {
+      const align = l.textAlign ?? 'center';
+      const tx = align === 'left' ? 0 : align === 'right' ? l.w : l.w / 2;
+      const anchor = align === 'left' ? 'start' : align === 'right' ? 'end' : 'middle';
+      const lines = (l.text ?? '').split('\n');
+      const lh = (l.fontSize ?? 320) * (l.lineHeight ?? 1.15);
+      const startY = l.h / 2 - ((lines.length - 1) * lh) / 2;
+      const tspans = lines.map((line, i) =>
+        `<tspan x="${n(tx)}" y="${n(startY + i * lh)}">${esc(line)}</tspan>`).join('');
+      body = `<text text-anchor="${anchor}" dominant-baseline="central" font-family="${esc(fontFamilyOf(l.fontFamily))}" font-size="${n(l.fontSize ?? 320)}" font-weight="${l.fontWeight ?? 800}" letter-spacing="${n(l.letterSpacing ?? 0)}" fill="${paint}"${stroke}>${tspans}</text>`;
       break;
+    }
     case 'mascot':
       body = mascotSvg(l); break;
     case 'element': {

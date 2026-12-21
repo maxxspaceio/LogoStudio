@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  palettes, serializeProject, type Layer, type Project,
+  palettes, serializeProject, typePresets, type Layer, type Project,
 } from './model.ts';
+import { colorReadout } from './essentials.ts';
 import { templates } from './templates.ts';
 import {
   CORE_CONCEPTS, INDUSTRY_CHIPS, STYLE_CHIPS, buildImagePrompt, combineConcepts,
@@ -53,6 +54,7 @@ export function ColorField({ label, value, onChange }: { label: string; value: s
       <input type="color" value={hex} onChange={(e) => onChange(e.target.value.toUpperCase())} />
       <input type="text" value={value} spellCheck={false}
         onChange={(e) => { if (/^#[0-9a-fA-F]{0,8}$/.test(e.target.value)) onChange(e.target.value.toUpperCase()); }} />
+      <small className="color-readout">{colorReadout(hex)}</small>
     </label>
   );
 }
@@ -84,7 +86,9 @@ export function LayerProps({ layer, onPatch, onDuplicate, onDelete }: {
         <button className="btn small" onClick={() => onPatch({ y: 0 })}>上</button>
         <button className="btn small" onClick={() => onPatch({ y: (1024 - layer.h) / 2 })}>垂直居中</button>
         <button className="btn small" onClick={() => onPatch({ y: 1024 - layer.h })}>下</button>
-        <button className="btn small" onClick={() => onPatch({ flipX: !layer.flipX })}>翻转</button>
+        <button className="btn small" onClick={() => onPatch({ flipX: !layer.flipX })}>水平翻转</button>
+        <button className="btn small" onClick={() => onPatch({ flipY: !layer.flipY })}>垂直翻转</button>
+        <button className="btn small" onClick={() => onPatch({ rotation: (layer.rotation + 90) % 360 })}>旋转 90°</button>
       </div>
       <h3>填充</h3>
       {layer.type === 'path' && <>
@@ -111,12 +115,58 @@ export function LayerProps({ layer, onPatch, onDuplicate, onDelete }: {
       <ColorField label="颜色 1" value={layer.c1} onChange={(v) => onPatch({ c1: v }, `c1-${layer.id}`)} />
       {layer.fillType === 'gradient' && <>
         <ColorField label="颜色 2" value={layer.c2} onChange={(v) => onPatch({ c2: v }, `c2-${layer.id}`)} />
-        <SliderField label="渐变角度" value={layer.angle} min={0} max={360} onChange={(v) => onPatch({ angle: v }, `angle-${layer.id}`)} format={(v) => `${Math.round(v)}°`} />
+        <div className="seg">
+          <button className={(layer.gradientType ?? 'linear') === 'linear' ? 'on' : ''}
+            onClick={() => onPatch({ gradientType: 'linear' })}>线性渐变</button>
+          <button className={layer.gradientType === 'radial' ? 'on' : ''}
+            onClick={() => onPatch({ gradientType: 'radial' })}>径向渐变</button>
+        </div>
+        {(layer.gradientType ?? 'linear') === 'linear' && (
+          <SliderField label="渐变角度" value={layer.angle} min={0} max={360} onChange={(v) => onPatch({ angle: v }, `angle-${layer.id}`)} format={(v) => `${Math.round(v)}°`} />
+        )}
+        <h4 className="sub-h">渐变色标</h4>
+        {(layer.gradientStops ?? [{ offset: 0, color: layer.c1 }, { offset: 1, color: layer.c2 }]).map((stop, i, arr) => (
+          <div key={i} className="gradient-stop-row">
+            <input type="color" value={/^#[0-9a-fA-F]{6}$/.test(stop.color) ? stop.color : '#000000'}
+              onChange={(e) => onPatch({ gradientStops: arr.map((x, j) => (j === i ? { ...x, color: e.target.value.toUpperCase() } : x)) })} />
+            <input type="range" min={0} max={100} value={Math.round(stop.offset * 100)}
+              onChange={(e) => onPatch({ gradientStops: arr.map((x, j) => (j === i ? { ...x, offset: Number(e.target.value) / 100 } : x)) })} />
+            <b>{Math.round(stop.offset * 100)}%</b>
+            <button className="mini danger" disabled={arr.length <= 2}
+              onClick={() => onPatch({ gradientStops: arr.filter((_, j) => j !== i) })}>删</button>
+          </div>
+        ))}
+        <button className="btn small" onClick={() => {
+          const arr = layer.gradientStops ?? [{ offset: 0, color: layer.c1 }, { offset: 1, color: layer.c2 }];
+          onPatch({ gradientStops: [...arr, { offset: 0.5, color: layer.c2 }] });
+        }}>+ 添加色标</button>
       </>}
       <h3>描边与圆角</h3>
       <ColorField label="描边色" value={layer.strokeColor} onChange={(v) => onPatch({ strokeColor: v }, `sc-${layer.id}`)} />
       <SliderField label="描边宽" value={layer.strokeWidth} min={0} max={90} onChange={(v) => onPatch({ strokeWidth: v }, `sw-${layer.id}`)} />
-      <SliderField label={layer.type === 'ring' ? '环厚度' : '圆角'} value={layer.radius} min={0} max={480} onChange={(v) => onPatch({ radius: v }, `radius-${layer.id}`)} />
+      <SliderField label={layer.type === 'ring' ? '环厚度' : '圆角'} value={layer.radius} min={0} max={480} onChange={(v) => onPatch({ radius: v, cornerRadii: undefined }, `radius-${layer.id}`)} />
+      {layer.type === 'rect' && <>
+        <h4 className="sub-h">四角半径（左上/右上/右下/左下）</h4>
+        <div className="num-grid">
+          {(['左上', '右上', '右下', '左下'] as const).map((label, i) => (
+            <NumField key={label} label={label} min={0} max={480}
+              value={(layer.cornerRadii ?? [layer.radius, layer.radius, layer.radius, layer.radius])[i]}
+              onChange={(v) => {
+                const next = [...(layer.cornerRadii ?? [layer.radius, layer.radius, layer.radius, layer.radius])] as [number, number, number, number];
+                next[i] = Math.max(0, v);
+                onPatch({ cornerRadii: next });
+              }} />
+          ))}
+        </div>
+      </>}
+      {(layer.type === 'polygon' || layer.type === 'star') && <>
+        <SliderField label={layer.type === 'star' ? '星角数' : '边数'} value={layer.sides ?? (layer.type === 'star' ? 5 : 6)}
+          min={3} max={16} onChange={(v) => onPatch({ sides: Math.round(v) }, `sides-${layer.id}`)} />
+        {layer.type === 'star' && (
+          <SliderField label="内半径比" value={Math.round((layer.innerRatio ?? 0.45) * 100)} min={10} max={90}
+            onChange={(v) => onPatch({ innerRatio: v / 100 }, `inner-${layer.id}`)} format={(v) => `${Math.round(v)}%`} />
+        )}
+      </>}
       <h3>阴影、高光与贴纸描边</h3>
       <SliderField label="阴影模糊" value={layer.shadowBlur} min={0} max={120} onChange={(v) => onPatch({ shadowBlur: v }, `sb-${layer.id}`)} />
       <SliderField label="阴影偏移 Y" value={layer.shadowY} min={-60} max={80} onChange={(v) => onPatch({ shadowY: v }, `sy-${layer.id}`)} />
@@ -127,15 +177,30 @@ export function LayerProps({ layer, onPatch, onDuplicate, onDelete }: {
       {layer.stickerWidth > 0 && <ColorField label="贴纸描边色" value={layer.stickerColor} onChange={(v) => onPatch({ stickerColor: v }, `stc-${layer.id}`)} />}
       {layer.type === 'text' && <>
         <h3>文字</h3>
-        <input className="search" value={layer.text ?? ''} aria-label="文字内容" onChange={(e) => onPatch({ text: e.target.value }, `text-${layer.id}`)} />
+        <textarea className="prompt-box" rows={2} value={layer.text ?? ''} aria-label="文字内容" onChange={(e) => onPatch({ text: e.target.value }, `text-${layer.id}`)} />
         <div className="align-row">
           <button className="btn small" onClick={() => onPatch({ text: (layer.text ?? '').toUpperCase() })}>大写</button>
           <button className="btn small" onClick={() => onPatch({ text: (layer.text ?? '').toLowerCase() })}>小写</button>
           <button className="btn small" onClick={() => onPatch({ text: (layer.text ?? '').replace(/\b\w/g, (c) => c.toUpperCase()) })}>首字母大写</button>
         </div>
+        <h4 className="sub-h">字体</h4>
+        <div className="chips">{typePresets.map((t) => (
+          <button key={t.id} className={layer.fontFamily === t.id ? 'chip on' : 'chip'}
+            style={{ fontFamily: t.family }}
+            onClick={() => onPatch({ fontFamily: t.id, fontWeight: t.weight, letterSpacing: t.spacing })}>{t.name}</button>
+        ))}</div>
         <SliderField label="字号" value={layer.fontSize ?? 320} min={40} max={900} onChange={(v) => onPatch({ fontSize: v }, `fs-${layer.id}`)} />
         <SliderField label="字重" value={layer.fontWeight ?? 800} min={300} max={900} step={100} onChange={(v) => onPatch({ fontWeight: v }, `fw-${layer.id}`)} />
         <SliderField label="字距" value={layer.letterSpacing ?? 0} min={-20} max={80} onChange={(v) => onPatch({ letterSpacing: v }, `ls-${layer.id}`)} />
+        <SliderField label="行高" value={Math.round((layer.lineHeight ?? 1.15) * 100)} min={80} max={200}
+          onChange={(v) => onPatch({ lineHeight: v / 100 }, `lh-${layer.id}`)} format={(v) => (v / 100).toFixed(2)} />
+        <div className="seg">
+          {([['left', '左对齐'], ['center', '居中'], ['right', '右对齐']] as const).map(([id, label]) => (
+            <button key={id} className={(layer.textAlign ?? 'center') === id ? 'on' : ''}
+              onClick={() => onPatch({ textAlign: id })}>{label}</button>
+          ))}
+        </div>
+        <p className="hint">多行文字在内容里换行即可（Shift+Enter 或粘贴多行）。文字转轮廓在绘制操作面板。</p>
       </>}
       {layer.type === 'mascot' && <>
         <h3>吉祥物脸</h3>
