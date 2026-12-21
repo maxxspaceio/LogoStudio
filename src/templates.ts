@@ -4,6 +4,7 @@
  * 不复制任何具体品牌/作者图标。每个模板都是图层组合，可逐层编辑。
  */
 import { makeLayer, type ArtboardMode, type Bg, type Layer, type LayerType, type Project } from './model.ts';
+import { buildIpProject, ipDirections, type IpInput } from './ipMascot.ts';
 
 export interface Template {
   id: string;
@@ -311,6 +312,22 @@ templates.push(
     L('circle', '表盘', 470, 520, 560, 560, { c1: '#FFF6E8', c2: '#FDEBD2', rotation: 5 }),
     face(590, 680, 360, '#232A4A', '#FDBA74', { eyes: 'halflid', mouth: 'flat', rotation: 5 }),
   ]),
+);
+
+/** IP 吉祥物模板：复用 IP 生成器构图（左下探入 + 三色），可逐层二次设计。 */
+const ipTemplate = (speciesId: string, zh: string, bgHex: string, dirId: 'A' | 'B' | 'C'): Template => {
+  const input: IpInput = { speciesId, bgHex, seed: 7 };
+  const dir = ipDirections(input).find((d) => d.id === dirId)!;
+  const project = buildIpProject(input, dir, 1);
+  return { id: `ip-${speciesId}`, name: `IP ${zh} · 左下探头`, category: 'IP 吉祥物', project: { ...project, name: `IP ${zh}` } };
+};
+templates.push(
+  ipTemplate('cat', '猫', '#A8C8DC', 'A'),
+  ipTemplate('panda', '熊猫', '#B5C9A8', 'B'),
+  ipTemplate('rabbit', '兔', '#E3B7B2', 'A'),
+  ipTemplate('fox', '狐狸', '#E0CDB2', 'B'),
+  ipTemplate('penguin', '企鹅', '#AFD8C8', 'A'),
+  ipTemplate('ghost', '幽灵', '#C3BDD6', 'C'),
 );
 
 export const templateCategories = ['全部', ...Array.from(new Set(templates.map((t) => t.category)))];

@@ -119,6 +119,20 @@ inspirationSeeds.push(
     note: 'Skill 介绍长文：SVG-first 的理由（精准、可在 Figma 编辑、设计系统与动效友好、无损）。',
     palette: ['#17181F', '#FFFFFF', '#8A8378'],
   },
+  {
+    id: 'ip-as-logo-skill', title: 'ip-as-logo-skill · IP 吉祥物方法（GitHub）', kind: 'library',
+    url: 'https://github.com/s1dashu/ip-as-logo-skill',
+    tags: ['案例库', 'IP 吉祥物', '方法'],
+    note: '极简 IP 吉祥物工作流（MIT）：单一大轮廓 4–7 个大形状、恰好三色、左下探入占 85–95%、先 3 方向后 6 候选。本应用 IP 模式借鉴其方法，轮廓为原创实现。',
+    palette: ['#F2A65A', '#33313B', '#A8C8DC'],
+  },
+  {
+    id: 'visualskills', title: 'visualskills.dev · 现成 Logo 库', kind: 'library',
+    url: 'https://visualskills.dev',
+    tags: ['案例库', 'IP 吉祥物'],
+    note: 'IP 吉祥物技能的配套站：免费现成 Logo（商用条件以站内说明为准）。',
+    palette: ['#FAF7F0', '#2B2B33', '#B5C9A8'],
+  },
   { id: 'guizang-ai', title: 'guizang.ai', kind: 'library', url: 'https://guizang.ai', tags: ['案例库', '作者站'], note: '歸藏个人站与作品。', palette: ['#17181F', '#F5B544', '#FBF8F1'] },
 );
 

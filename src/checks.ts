@@ -21,8 +21,10 @@ export function runChecks(p: Project): CheckResult[] {
   const bleeding = visible.filter((l) => l.x < 4 || l.y < 4 || l.x + l.w > w - 4 || l.y + l.h > h - 4);
   out.push({
     id: 'bleed', name: '破边检测',
-    status: bleeding.length ? 'warn' : 'pass',
-    detail: bleeding.length
+    status: bleeding.length && !p.ipMode ? 'warn' : 'pass',
+    detail: p.ipMode && bleeding.length
+      ? `IP 模式有意出血裁切（${bleeding.length} 个图层贴边），属构图需要`
+      : bleeding.length
       ? `${bleeding.length} 个图层贴边/越界：${bleeding.map((l) => l.name).join('、')}`
       : '所有前景图层都在画板内，未破边',
     fix: '把主体内收，至少留出画布 6% 的呼吸边距；背景色块除外可删此层或改背景。',
@@ -45,8 +47,10 @@ export function runChecks(p: Project): CheckResult[] {
   const outside = visible.filter((l) => l.x < sx || l.y < sy || l.x + l.w > w - sx || l.y + l.h > h - sy);
   out.push({
     id: 'safezone', name: '安全区检查',
-    status: outside.length ? 'warn' : 'pass',
-    detail: outside.length
+    status: outside.length && !p.ipMode ? 'warn' : 'pass',
+    detail: p.ipMode && outside.length
+      ? 'IP 模式主体有意占满左下，安全区规则不适用；注意关键脸部别被系统遮罩切掉'
+      : outside.length
       ? `${outside.length} 个图层超出安全区（${p.mode === 'icon' ? 'Android 66dp/108dp' : '内缩 10%'}）：${outside.map((l) => l.name).join('、')}`
       : '主体都在安全区内，各种遮罩裁切都不会切掉关键内容',
     fix: '缩小或内移主体到安全区虚线内；Android 导出前景会自动缩进安全区。',
@@ -93,5 +97,54 @@ export function runChecks(p: Project): CheckResult[] {
     detail: `核心元素 ${coreCount} 个（建议 1–2 个主体）；留白约 ${Math.round(negative * 100)}%（建议 40–50%）；线宽种类 ${new Set(strokeWidths).size} 种${strokeSpread > 30 ? `，跨度 ${strokeSpread} 偏大` : ''}`,
     fix: '删到单一焦点、放大留白、统一线宽；不对称可以制造张力，但别堆元素。',
   });
+  // IP 吉祥物规则（建议项）：恰好三色语义色 / 大轮廓占比 / 无脆弱细节
+  if (p.ipMode) {
+    const colors = semanticColors(p);
+    out.push({
+      id: 'ip-colors', name: 'IP 三色规则',
+      status: colors.length <= 3 ? 'pass' : 'warn',
+      detail: `语义色 ${colors.length} 种：${colors.join(' / ') || '无'}（IP 模式应恰好 3 种：主体基色 + 次色 + 纯色背景）`,
+      fix: '把多余颜色并入三色：脸部可用背景色负空间，腮红/高光不要引入第四色。',
+    });
+    const fill = main ? Math.min(main.w, w) / w : 0;
+    const lowerLeft = main !== undefined && main.x < w * 0.08 && main.y + main.h > h * 0.92;
+    out.push({
+      id: 'ip-silhouette', name: 'IP 大轮廓',
+      status: fill >= 0.82 && lowerLeft ? 'pass' : 'warn',
+      detail: `主体宽度约占画布 ${Math.round(fill * 100)}%（建议 85–95%），${lowerLeft ? '已从左下探入并被边缘裁切' : '尚未形成左下探入构图'}`,
+      fix: '放大主体到画布 85–95%，从左下角探入，让左/下边缘裁掉一部分轮廓。',
+    });
+    const fragile = visible.filter((l) => Math.min(l.w, l.h) < 70);
+    out.push({
+      id: 'ip-detail', name: 'IP 细节克制',
+      status: fragile.length <= 1 && visible.length <= 8 ? 'pass' : 'warn',
+      detail: `图层 ${visible.length} 个（建议 4–7 个大形状），脆弱小图层 ${fragile.length} 个`,
+      fix: '删掉非必要线条与小装饰，只留粗圆的大形状；尖角改圆角。',
+    });
+  }
   return out;
+}
+
+/** 语义色：背景 + 可见图层填充/描边/脸部墨色（脸部白色高光等负空间不计）。 */
+export function semanticColors(p: Project): string[] {
+  const set = new Set<string>();
+  const add = (c?: string) => {
+    if (!c) return;
+    const hex = c.trim().toUpperCase();
+    if (/^#[0-9A-F]{6}$/.test(hex)) set.add(hex);
+  };
+  if (!p.bg.transparent) { add(p.bg.c1); if (p.bg.fillType === 'gradient') add(p.bg.c2); }
+  for (const l of p.layers) {
+    if (!l.visible) continue;
+    if (l.type === 'mascot') {
+      add(l.strokeColor);
+      if (l.cheeks) add(l.c1);
+      continue;
+    }
+    add(l.c1);
+    if (l.fillType === 'gradient') add(l.c2);
+    if (l.strokeWidth > 0) add(l.strokeColor);
+    if (l.stickerWidth > 0) add(l.stickerColor);
+  }
+  return [...set];
 }

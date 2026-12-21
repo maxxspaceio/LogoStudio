@@ -69,6 +69,8 @@ export interface Project {
   mode: ArtboardMode;
   /** 候选对比中选中的 option 编号，如 option-05 */
   selectedOption?: string;
+  /** IP 吉祥物模式工程：验收走三色/大轮廓规则 */
+  ipMode?: boolean;
   bg: Bg;
   layers: Layer[];
 }
@@ -114,6 +116,8 @@ export function validateProject(v: unknown): Project | null {
     version: 2,
     mode: (['icon', 'logo', 'horizontal', 'vertical'] as const).includes(p.mode) ? p.mode : 'icon',
     name: typeof p.name === 'string' ? p.name : '未命名图标',
+    ipMode: p.ipMode === true,
+    selectedOption: typeof p.selectedOption === 'string' ? p.selectedOption : undefined,
     bg: { ...{ fillType: 'gradient' as const, c1: '#FFFFFF', c2: '#E5E7EB', angle: 135, radius: 228 }, ...p.bg },
     layers,
   };

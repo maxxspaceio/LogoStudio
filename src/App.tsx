@@ -458,9 +458,9 @@ export default function App() {
       <header className="toolbar">
         <div className="brand">
           <span className="brand-mark" aria-hidden>
-            <svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 2 C13.4 8.6 15.4 10.6 22 12 C15.4 13.4 13.4 15.4 12 22 C10.6 15.4 8.6 13.4 2 12 C8.6 10.6 10.6 8.6 12 2 Z" fill="#65A30D" /></svg>
+            <svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 2 C13.4 8.6 15.4 10.6 22 12 C15.4 13.4 13.4 15.4 12 22 C10.6 15.4 8.6 13.4 2 12 C8.6 10.6 10.6 8.6 12 2 Z" fill="#D92D20" /></svg>
           </span>
-          <div><strong>LogoStudio</strong><small>v0.2.0</small></div>
+          <div><strong>LogoStudio</strong><small>v0.2.1</small></div>
         </div>
         <input className="project-name" value={project.name} aria-label="工程名"
           onChange={(e) => mutate((p) => { p.name = e.target.value; }, 'rename-project')} />
@@ -588,10 +588,10 @@ export default function App() {
                     <button key={el.id} className="glyph-btn" title={`${el.zh} · ${el.en} · ${el.category}`}
                       onClick={() => addLayer(makeLayer('element', {
                         name: el.zh, elementId: el.id, x: 272, y: 272, w: 480, h: 480,
-                        fillType: 'solid', c1: '#23201B', c2: '#65A30D', strokeColor: '#23201B',
+                        fillType: 'solid', c1: '#23201B', c2: '#D92D20', strokeColor: '#23201B',
                       }))}>
                       <svg viewBox="0 0 100 100" width="30" height="30"
-                        dangerouslySetInnerHTML={{ __html: renderElement(el.id, '#3A3F4A', '#17181F', '#65A30D') }} />
+                        dangerouslySetInnerHTML={{ __html: renderElement(el.id, '#3A3F4A', '#17181F', '#D92D20') }} />
                       <span>{el.zh}</span>
                     </button>
                   ))}

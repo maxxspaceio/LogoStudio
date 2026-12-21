@@ -11,6 +11,10 @@ import {
   filterInspiration, inspirationSeeds, type UserInspiration,
 } from './inspiration.ts';
 import { designSystems, specCategories, type DesignSystemSeed } from './designSystems.ts';
+import {
+  IP_BACKGROUNDS, IP_SPECIES, buildIpPrompt, generateIpConcepts, ipDirections,
+  type IpDirection, type IpInput,
+} from './ipMascot.ts';
 import { buildShowcaseHtml, recommendShowcase, showcaseBgs } from './showcase.ts';
 import { download, svgToPng } from './icon.ts';
 import {
@@ -147,20 +151,49 @@ export function AutoPanel({ onLoad, flash }: {
   const [primary, setPrimary] = useState('#2563EB');
   const [mode, setMode] = useState<Project['mode']>('logo');
   const [seed, setSeed] = useState(1);
-  const [concepts, setConcepts] = useState<Concept[]>(() =>
-    new URLSearchParams(window.location.search).has('generate')
+  const [concepts, setConcepts] = useState<Concept[]>(() => {
+    const q = new URLSearchParams(window.location.search);
+    if (q.has('ip')) return generateIpConcepts({ speciesId: 'cat', bgHex: IP_BACKGROUNDS[0].hex, seed: 1 });
+    return q.has('generate')
       ? generateConcepts({ name: 'Lumo', industry: '科技 AI 工具', concepts: ['连接'], styles: ['几何', '渐变'], primary: '#2563EB', mode: 'logo', seed: 1 }, 12)
-      : []);
+      : [];
+  });
   const [pinned, setPinned] = useState<Concept[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [readability, setReadability] = useState(false);
   const [compare, setCompare] = useState(false);
   const [promptPlatform, setPromptPlatform] = useState<'ios' | 'macos' | 'android' | 'web'>('ios');
   const [prompt, setPrompt] = useState('');
+  const ipParam = new URLSearchParams(window.location.search).has('ip');
+  const [genMode, setGenMode] = useState<'logo' | 'ip'>(ipParam ? 'ip' : 'logo');
+  const [ipSpecies, setIpSpecies] = useState('cat');
+  const [ipCustom, setIpCustom] = useState('');
+  const [ipPromise, setIpPromise] = useState('');
+  const [ipBg, setIpBg] = useState(IP_BACKGROUNDS[0].hex);
+  const [ipTwoColor, setIpTwoColor] = useState(false);
+  const [ipDirs, setIpDirs] = useState<IpDirection[]>(() => ipParam
+    ? ipDirections({ speciesId: 'cat', bgHex: IP_BACKGROUNDS[0].hex, seed: 1 }) : []);
+  const [ipPicked, setIpPicked] = useState<('A' | 'B' | 'C')[]>(['A', 'B', 'C']);
+  const [conceptsAreIp, setConceptsAreIp] = useState(ipParam);
+  const ipInput = (): IpInput => ({
+    speciesId: ipSpecies, customLabel: ipCustom, promise: ipPromise,
+    bgHex: ipBg, twoColor: ipTwoColor, seed,
+  });
 
   const input = (): GenInput => ({ name, industry, concepts: coreConcepts, styles, primary, mode, seed });
   const generate = (nextSeed = seed) => {
     setConcepts(generateConcepts({ ...input(), seed: nextSeed }, 12));
+    setConceptsAreIp(false);
+    setSelected(null);
+  };
+  const proposeIpDirections = () => {
+    setIpDirs(ipDirections(ipInput()));
+    setIpPicked(['A', 'B', 'C']);
+  };
+  const generateIp = (nextSeed = seed) => {
+    const picked = ipPicked.length ? ipPicked : (['A', 'B', 'C'] as const);
+    setConcepts(generateIpConcepts({ ...ipInput(), seed: nextSeed }, [...picked]));
+    setConceptsAreIp(true);
     setSelected(null);
   };
   const toggleIn = (list: string[], set: (v: string[]) => void, v: string) =>
@@ -179,6 +212,64 @@ export function AutoPanel({ onLoad, flash }: {
   return (
     <section>
       <h3>自动生成（本地规则 · 无需 Key）</h3>
+      <div className="seg" role="tablist" aria-label="生成模式">
+        <button className={genMode === 'logo' ? 'on' : ''} onClick={() => setGenMode('logo')}>通用 Logo</button>
+        <button className={genMode === 'ip' ? 'on' : ''} onClick={() => setGenMode('ip')}>IP 吉祥物</button>
+      </div>
+      {genMode === 'ip' && <>
+        <p className="hint">极简 IP：单一大轮廓（4–7 个大形状）、恰好三色、左下探入占 85–95%。
+          先出 3 个方向，勾选后每方向生成 2 个候选（A1/A2/B1/B2/C1/C2），一次交付全部、不筛选。</p>
+        <p className="hint">主体（熟悉动物优先，物件需有产品理由）</p>
+        <div className="chips">{IP_SPECIES.map((sp) => (
+          <button key={sp.id} className={ipSpecies === sp.id ? 'chip on' : 'chip'}
+            onClick={() => { setIpSpecies(sp.id); setIpDirs([]); }}>{sp.zh}</button>
+        ))}</div>
+        {ipSpecies === 'custom' && (
+          <label className="stack-field"><span>自定义物件（如：咖啡杯、钱包）</span>
+            <input value={ipCustom} onChange={(e) => setIpCustom(e.target.value)} placeholder="物件名称" /></label>
+        )}
+        <label className="stack-field"><span>产品属性 / 品牌承诺（可选）</span>
+          <input value={ipPromise} onChange={(e) => setIpPromise(e.target.value)} placeholder="如：陪伴感、治愈、专注" /></label>
+        <p className="hint">纯色背景（饱和度压低）</p>
+        <div className="chips">{IP_BACKGROUNDS.map((b) => (
+          <button key={b.hex} className={ipBg === b.hex ? 'chip on' : 'chip'} onClick={() => setIpBg(b.hex)}>
+            <span className="swatch" style={{ background: b.hex }} />{b.name}
+          </button>
+        ))}</div>
+        <div className="row-2">
+          <button className={`btn toggle${ipTwoColor ? ' on' : ''}`} onClick={() => setIpTwoColor((v) => !v)}
+            title="只用基色+背景，脸部用背景色负空间">双色模式{ipTwoColor ? ' · 开' : ''}</button>
+          <button className="btn primary" onClick={proposeIpDirections}>先出 3 个方向</button>
+        </div>
+        {ipDirs.length > 0 && <>
+          <div className="direction-list">
+            {ipDirs.map((d) => {
+              const preview = generateIpConcepts(ipInput(), [d.id])[0];
+              const on = ipPicked.includes(d.id);
+              return (
+                <article key={d.id} className={`direction-card${on ? ' selected' : ''}`}>
+                  <button className="direction-thumb" title={on ? '点击取消此方向' : '点击选中此方向'}
+                    aria-pressed={on}
+                    onClick={() => setIpPicked((list) => on ? list.filter((x) => x !== d.id) : [...list, d.id])}>
+                    <span className="masked" dangerouslySetInnerHTML={{ __html: serializeProject(preview.project, 160) }} />
+                  </button>
+                  <div>
+                    <b>{d.title}{on ? ' · 已选' : ''}</b>
+                    <p className="rationale">{d.rationale}</p>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+          <div className="row-2">
+            <button className="btn primary" disabled={ipPicked.length === 0} onClick={() => generateIp()}>
+              生成 {ipPicked.length * 2} 个候选
+            </button>
+            <button className="btn" onClick={() => { const s2 = seed + 1; setSeed(s2); generateIp(s2); }}>换一批</button>
+          </div>
+        </>}
+      </>}
+      {genMode === 'logo' && <>
       <label className="stack-field"><span>品牌名称</span>
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="中文或英文名" /></label>
       <label className="stack-field"><span>行业 / 功能描述</span>
@@ -207,6 +298,7 @@ export function AutoPanel({ onLoad, flash }: {
         <button className="btn primary" onClick={() => generate()}>生成 12 个候选</button>
         <button className="btn" onClick={() => { const s = seed + 1; setSeed(s); generate(s); }}>换一批</button>
       </div>
+      </>}
       {all.length > 0 && <>
         <div className="row-2">
           <button className={`btn toggle${readability ? ' on' : ''}`} onClick={() => setReadability((v) => !v)}>64/32 可读性表</button>
@@ -252,18 +344,18 @@ export function AutoPanel({ onLoad, flash }: {
                     ? p.filter((x) => !(x.id === c.id && x.label === c.label)) : [...p, c])}>
                   {pinned.some((x) => x.id === c.id && x.label === c.label) ? '已收藏' : '收藏'}
                 </button>
-                <button className="mini" title="只换这一个"
+                {!conceptsAreIp && <button className="mini" title="只换这一个"
                   onClick={() => setConcepts((list) => list.map((x) => (x.id === c.id ? replaceConcept(input(), idx, Date.now() % 997) : x)))}>
                   换一个
-                </button>
-                <button className="mini" title="把此候选配色组合到已选候选"
+                </button>}
+                {!conceptsAreIp && <button className="mini" title="把此候选配色组合到已选候选"
                   onClick={() => {
                     const target = all.find((x) => x.id === selected);
                     if (!target || target.id === c.id) { flash('先选中一个候选，再点另一个的「组合配色」'); return; }
                     const combined = combineConcepts(target, c);
                     setConcepts((list) => list.map((x) => (x.id === target.id ? combined : x)));
                     flash(`已把 ${c.id} 配色组合到 ${target.id}`);
-                  }}>组合配色</button>
+                  }}>组合配色</button>}
                 <button className="mini" onClick={() => void downloadConcept(c, 'png')}>PNG</button>
                 <button className="mini" onClick={() => void downloadConcept(c, 'svg')}>SVG</button>
               </div>
@@ -272,15 +364,19 @@ export function AutoPanel({ onLoad, flash }: {
         </div>
       </>}
       <h3>AI 提示词生成（给外部图像模型）</h3>
-      <p className="hint">离线生成结构化英文提示词；结果不在应用内生成，除非使用下方自备 Key 的 AI。</p>
+      <p className="hint">{genMode === 'ip'
+        ? 'IP 提示词只描述方形角色图片本身（不提标志类词汇）；建议用顶级图像模型，一次生成、全部交付、不反复筛选，结果因模型而异。'
+        : '离线生成结构化英文提示词；结果不在应用内生成，除非使用下方自备 Key 的 AI。'}</p>
       <div className="seg">
         {([['ios', 'iOS'], ['macos', 'macOS'], ['android', 'Android'], ['web', 'Web']] as const).map(([id, label]) => (
           <button key={id} className={promptPlatform === id ? 'on' : ''} onClick={() => setPromptPlatform(id)}>{label}</button>
         ))}
       </div>
-      <button className="btn wide" onClick={() => setPrompt(buildImagePrompt({
-        brand: name, func: industry, style: styles.join(', ') || 'soft clay 3D', platform: promptPlatform, primary,
-      }))}>生成提示词</button>
+      <button className="btn wide" onClick={() => setPrompt(genMode === 'ip'
+        ? buildIpPrompt(ipInput(), ipDirs.find((d) => ipPicked.includes(d.id)))
+        : buildImagePrompt({
+          brand: name, func: industry, style: styles.join(', ') || 'soft clay 3D', platform: promptPlatform, primary,
+        }))}>生成提示词</button>
       {prompt && <>
         <textarea className="prompt-box" value={prompt} readOnly rows={10} />
         <button className="btn wide" onClick={() => { void navigator.clipboard?.writeText(prompt); flash('提示词已复制'); }}>复制提示词</button>
