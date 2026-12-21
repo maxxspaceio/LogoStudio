@@ -714,7 +714,10 @@ export function SpecPanel({ onApplyPreset, flash }: {
 }
 
 /* ---------- 展示 Showcase ---------- */
-export function ShowcasePanel({ project, flash }: { project: Project; flash: (s: string) => void }) {
+export function ShowcasePanel({ project, flash, onSheetPreview, onSheetSvg, onSheetPng }: {
+  project: Project; flash: (s: string) => void;
+  onSheetPreview?: () => void; onSheetSvg?: () => void; onSheetPng?: () => void;
+}) {
   const [industry, setIndustry] = useState('科技');
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [dynMode, setDynMode] = useState<'off' | 'led' | 'fluid' | 'ripple'>('led');
@@ -800,6 +803,13 @@ export function ShowcasePanel({ project, flash }: { project: Project; flash: (s:
         download(`${project.name}-showcase.html`, new Blob([buildShowcaseHtml(svg, project.name)], { type: 'text/html' }));
         flash('交互式展示 HTML 已导出');
       }}>导出交互式展示 HTML</button>
+      <h3>构造图纸</h3>
+      <p className="hint">蓝图纸：表头（设计师/品牌/日期）+ 灰标记构造视图 + REFERENCE + 右下成稿框。辅助层始终包含在图纸中，普通导出永不包含。</p>
+      <div className="row-2">
+        <button className="btn" onClick={onSheetPreview}>图纸预览</button>
+        <button className="btn" onClick={onSheetSvg}>导出图纸 SVG</button>
+      </div>
+      <button className="btn wide" onClick={onSheetPng}>导出构造图纸 PNG 2048</button>
     </section>
   );
 }

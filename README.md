@@ -1,4 +1,4 @@
-# LogoStudio v0.3.0
+# LogoStudio v0.3.1
 
 桌面端 Logo / App 图标设计工具（Tauri 2 + React 19 + TypeScript）。
 主色绯红 #D92D20；设计系统见根目录 DESIGN.md（Maxx 设计标准 v1.0）。
@@ -10,7 +10,7 @@
 - **AI 生成**：生成配方/技能预设 8 张（轻拟物/Cute 3D/Worry Stone 陶瓷/3D 动物 IP/
   ip-as-logo/qiaomu/歸藏/Kubai，含流程与可复制提示词模板，本地与外部能力诚实标注）
   + 本地自动生成/IP 吉祥物/提示词/BYOK；候选「载入手工编辑」二次设计。
-- **灵感库**：模板 57、灵感案例 55、规范库 23、展示 12 背景；应用即切手工设计，
+- **灵感库**：模板 57、灵感案例 56、规范库 23、展示 12 背景；应用即切手工设计，
   「以此生成」去 AI 模块。切模块不丢工程/画布/候选状态。
 
 ## 功能
@@ -50,6 +50,14 @@
   草图描摹（组件库底部导入 PNG/JPG 或拖到画布，阈值/反相/简化/平滑、预览 overlay，
   生成矢量路径图层）。布尔/偏移/描边转轮廓支持形状/路径/元素/图标图层，
   文字/吉祥物/AI SVG 图层会明确报错；元素轮廓为近似（忽略裁剪）。
+- **构造图（v0.3.1）**：构造辅助层（圆/线/框，拖动+数值参数、虚线、整组拖动、图层吸附），
+  显示控制显性化：工具栏「构造层」总开关（快捷键 G / Ctrl+;）、面板逐条显/隐、不透明度滑杆、
+  颜色（黑/灰/绯红/蓝）、锁定辅助层；普通视图即显示，解构视图（灰填充+黑构造线）强制显示。
+  预设：黄金圆组（斐波那契直径）、黄金分割网格、三分网格、对角线网格、同心圆组、8×8 网格，
+  及「从选中形状生成」（包围框+内切/外接圆+中心十字+圆角圆/锚点曲率圆）。
+  构造图纸导出 SVG/PNG 2048：表头（设计师/品牌/日期）+ 中央构造视图 + REFERENCE + 右下成稿框，
+  辅助层始终包含；普通 PNG/SVG/资产包导出永不包含辅助层。
+  诚实注记：黄金比例构造多为后人反推，网格构造才是常用规范；贴合靠手动对齐。
 - **导出**：SVG、PNG 多尺寸、ICO 多尺寸；平台资产包 zip：
   Web favicon（ico+多尺寸+webmanifest+head 片段）、iOS AppIcon.appiconset（满幅母版+Contents.json）、
   Android Adaptive（前景/背景分离）、macOS iconset（内收 Squircle）、Tauri 图标集；
@@ -61,7 +69,7 @@ npm install
 npm run dev          # 网页预览
 npm run build        # 前端构建
 npm run lint         # oxlint
-npm run check        # 47 项 sanity 检查（计数/序列化/ICO/ZIP/生成确定性/规范预设等）
+npm run check        # sanity 检查（108 项，v0.3.1）（计数/序列化/ICO/ZIP/生成确定性/规范预设等）
 npm run tauri dev    # 桌面开发（需 Rust 工具链）
 npm run tauri build  # 打包安装包（Windows 需 WebView2 + MSVC）
 ```

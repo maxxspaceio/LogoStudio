@@ -70,6 +70,43 @@ export interface Bg {
   radius: number;
 }
 
+/** 构造辅助层（构造图）：不进普通导出，随工程 JSON 保存。
+ * circle: cx/cy/r；line: angle 方向角（度）+ offset（到原点的有符号法向距离）；
+ * frame: x/y/w/h 矩形框。groupId 相同者为一组预设，可整组拖动。 */
+export interface Guide {
+  id: string;
+  kind: 'circle' | 'line' | 'frame';
+  name: string;
+  visible: boolean;
+  dashed: boolean;
+  groupId?: string;
+  groupName?: string;
+  cx?: number; cy?: number; r?: number;
+  angle?: number; offset?: number;
+  x?: number; y?: number; w?: number; h?: number;
+}
+
+/** 构造辅助层显示控制（随工程保存；普通导出永不包含辅助层）。 */
+export interface GuideDisplay {
+  visible: boolean;
+  opacity: number; // 0.1–1
+  color: string; // #1A1A1A 黑 / #8A8A8A 灰 / #D92D20 绯红 / #0A84FF 蓝
+  locked: boolean; // 锁定后画布上不可拖动
+}
+export const DEFAULT_GUIDE_DISPLAY: GuideDisplay = {
+  visible: true, opacity: 0.9, color: '#1A1A1A', locked: false,
+};
+
+/** 构造图纸表头与说明（导出蓝图纸用）。 */
+export interface ConstructionSheet {
+  designer: string;
+  brand: string;
+  date: string;
+  reference: string;
+  /** 右下角成稿用单色黑（默认）或原色 */
+  finalMono: boolean;
+}
+
 export type ArtboardMode = 'icon' | 'logo' | 'horizontal' | 'vertical';
 export const ARTBOARDS: Record<ArtboardMode, { w: number; h: number; label: string }> = {
   icon: { w: 1024, h: 1024, label: 'App 图标' },
@@ -89,6 +126,10 @@ export interface Project {
   ipMode?: boolean;
   bg: Bg;
   layers: Layer[];
+  /** 构造辅助层（构造图），普通导出不包含 */
+  guides?: Guide[];
+  guideDisplay?: GuideDisplay;
+  construction?: ConstructionSheet;
 }
 
 let seq = 0;
@@ -136,6 +177,28 @@ export function validateProject(v: unknown): Project | null {
     selectedOption: typeof p.selectedOption === 'string' ? p.selectedOption : undefined,
     bg: { ...{ fillType: 'gradient' as const, c1: '#FFFFFF', c2: '#E5E7EB', angle: 135, radius: 228 }, ...p.bg },
     layers,
+    guides: Array.isArray(p.guides)
+      ? p.guides.filter((g) => g && ['circle', 'line', 'frame'].includes(g.kind)).map((g) => ({
+        ...g,
+        id: typeof g.id === 'string' ? g.id : uid(),
+        name: typeof g.name === 'string' ? g.name : '构造线',
+        visible: g.visible !== false,
+        dashed: g.dashed === true,
+      }))
+      : undefined,
+    guideDisplay: p.guideDisplay && typeof p.guideDisplay === 'object' ? {
+      visible: p.guideDisplay.visible !== false,
+      opacity: Math.min(1, Math.max(0.1, Number(p.guideDisplay.opacity) || DEFAULT_GUIDE_DISPLAY.opacity)),
+      color: typeof p.guideDisplay.color === 'string' ? p.guideDisplay.color : DEFAULT_GUIDE_DISPLAY.color,
+      locked: p.guideDisplay.locked === true,
+    } : undefined,
+    construction: p.construction && typeof p.construction === 'object' ? {
+      designer: String(p.construction.designer ?? 'LogoStudio'),
+      brand: String(p.construction.brand ?? ''),
+      date: String(p.construction.date ?? ''),
+      reference: String(p.construction.reference ?? ''),
+      finalMono: p.construction.finalMono !== false,
+    } : undefined,
   };
 }
 

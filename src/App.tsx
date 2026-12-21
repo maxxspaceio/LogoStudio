@@ -3,8 +3,14 @@ import {
   ARTBOARDS, androidBackground, androidForeground, artboardOf, buildIco, buildZip,
   cloneProject, effectStyles, generateVariants, gradientPresets, iosFullBleed, macosInset,
   makeLayer, palettes, radiusTokens, serializeProject, transformAppearance, typePresets,
-  validateProject, type Appearance, type Layer, type LayerType, type Project, type Variant,
+  validateProject, DEFAULT_GUIDE_DISPLAY,
+  type Appearance, type Guide, type Layer, type LayerType, type Project, type Variant,
 } from './model.ts';
+import {
+  GUIDE_PRESETS, buildConstructionSheetSvg, constructionViewSvg, defaultSheet,
+  guidesFromLayer, lineEndpoints, lineFromPoints, makeGuide, snapBoxToGuides,
+  SHEET_H, SHEET_W,
+} from './construction.ts';
 import { glyphs } from './glyphs.ts';
 import {
   BOOLEAN_LABELS, OutlineError, alignLayers, booleanLayers, distributeLayers, mirrorGeometry,
@@ -64,6 +70,9 @@ export default function App() {
   const [selectedAnchor, setSelectedAnchor] = useState<number | null>(null);
   const [marquee, setMarquee] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
   const [offsetVal, setOffsetVal] = useState(24);
+  const [deconstruct, setDeconstruct] = useState(false);
+  const [selectedGuideId, setSelectedGuideId] = useState<string | null>(null);
+  const [sheetPreview, setSheetPreview] = useState(false);
   const [radiusVal, setRadiusVal] = useState(96);
   const [traceImg, setTraceImg] = useState<{ url: string; w: number; h: number; lum: Uint8ClampedArray; name: string } | null>(null);
   const [traceThreshold, setTraceThreshold] = useState(160);
@@ -133,12 +142,28 @@ export default function App() {
   const anchorDragRef = useRef<null | {
     kind: 'anchor' | 'hIn' | 'hOut'; index: number; snapshot: Project;
   }>(null);
+  const guideDragRef = useRef<null | {
+    id: string; mode: 'move' | 'resize'; startPt: Pt; snapshot: Project; orig: Guide[];
+  }>(null);
 
   const selected = project.layers.find((l) => l.id === selectedId) ?? null;
   const dims = artboardOf(project);
   const scale = (BASE * zoom * (dims.w > dims.h ? 1.35 : 1)) / Math.max(dims.w, dims.h);
   const displayProject = useMemo(() => transformAppearance(project, appearance), [project, appearance]);
   const svg = useMemo(() => serializeProject(displayProject), [displayProject]);
+  const guides = project.guides ?? [];
+  const guideDisplay = project.guideDisplay ?? DEFAULT_GUIDE_DISPLAY;
+  const guidesShown = deconstruct || guideDisplay.visible; // 解构视图强制显示构造层
+  const sheet = project.construction ?? defaultSheet(project);
+  const canvasSvg = useMemo(
+    () => (deconstruct ? constructionViewSvg(project, []) : svg),
+    [deconstruct, project, svg],
+  );
+  const sheetSvg = useMemo(
+    () => buildConstructionSheetSvg(project, guides, sheet),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [project],
+  );
   const checks = useMemo(() => runChecks(project), [project]);
 
   const apply = (next: Project, opts: { history?: boolean; coalesce?: string } = {}) => {
@@ -300,6 +325,15 @@ export default function App() {
       if (e.key.toLowerCase() === 'p' && !mod) { setTool('pen'); flash('钢笔：点击落锚点，拖动拉手柄，点首锚点或 Enter 闭合，Esc 取消'); return; }
       if (e.key.toLowerCase() === 'v' && !mod) { setTool('select'); setPenDraft([]); return; }
       if (e.key.toLowerCase() === 'h' && !mod) { setTool('hand'); setPenDraft([]); return; }
+      if ((e.key.toLowerCase() === 'g' && !mod) || (mod && e.key === ';')) {
+        e.preventDefault();
+        mutate((p) => {
+          const gd = p.guideDisplay ?? DEFAULT_GUIDE_DISPLAY;
+          p.guideDisplay = { ...gd, visible: !gd.visible };
+        });
+        flash('构造辅助层显示已切换（G）');
+        return;
+      }
       if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); duplicateSelected(); return; }
       if (!selectedIds.length) return;
       if (e.key === 'Delete' || e.key === 'Backspace') {
@@ -421,6 +455,30 @@ export default function App() {
       }
       return;
     }
+    if (guideDragRef.current) {
+      const gd = guideDragRef.current;
+      const pt = boardPoint(e.clientX, e.clientY);
+      const dx = pt[0] - gd.startPt[0], dy = pt[1] - gd.startPt[1];
+      const orig = gd.orig.find((g) => g.id === gd.id);
+      const next = cloneProject(projectRef.current);
+      next.guides = (next.guides ?? []).map((g) => {
+        const o = gd.orig.find((x) => x.id === g.id) ?? g;
+        const inGroup = orig?.groupId ? o.groupId === orig.groupId : g.id === gd.id;
+        if (gd.mode === 'resize') {
+          if (g.id !== gd.id) return g;
+          if (o.kind === 'circle') return { ...g, r: Math.max(8, Math.round(Math.hypot(pt[0] - (o.cx ?? 0), pt[1] - (o.cy ?? 0)))) };
+          if (o.kind === 'frame') return { ...g, w: Math.max(24, Math.round(pt[0] - (o.x ?? 0))), h: Math.max(24, Math.round(pt[1] - (o.y ?? 0))) };
+          return g;
+        }
+        if (!inGroup) return g;
+        if (o.kind === 'circle') return { ...g, cx: Math.round((o.cx ?? 0) + dx), cy: Math.round((o.cy ?? 0) + dy) };
+        if (o.kind === 'frame') return { ...g, x: Math.round((o.x ?? 0) + dx), y: Math.round((o.y ?? 0) + dy) };
+        const rad = ((o.angle ?? 0) * Math.PI) / 180;
+        return { ...g, offset: Math.round(((o.offset ?? 0) - Math.sin(rad) * dx + Math.cos(rad) * dy) * 10) / 10 };
+      });
+      apply(next, { history: false });
+      return;
+    }
     if (marqueeRef.current) {
       const pt = boardPoint(e.clientX, e.clientY);
       if (Math.hypot(pt[0] - marqueeRef.current.x0, pt[1] - marqueeRef.current.y0) > 4) {
@@ -441,6 +499,18 @@ export default function App() {
         const t = next.layers.find((x) => x.id === g.id);
         if (t) { t.x = Math.round(g.x + dx); t.y = Math.round(g.y + dy); }
       }
+      // 吸附到构造辅助层（圆心/切线/构造线/框边），辅助层隐藏时不吸附
+      const gd = next.guideDisplay ?? DEFAULT_GUIDE_DISPLAY;
+      if ((deconstruct || gd.visible) && next.guides?.length) {
+        const moved = next.layers.filter((l) => (d.group ?? []).some((g) => g.id === l.id));
+        if (moved.length) {
+          const bx = Math.min(...moved.map((l) => l.x)), by = Math.min(...moved.map((l) => l.y));
+          const bw = Math.max(...moved.map((l) => l.x + l.w)) - bx;
+          const bh = Math.max(...moved.map((l) => l.y + l.h)) - by;
+          const snapped = snapBoxToGuides({ x: bx, y: by, w: bw, h: bh }, next.guides, 10 / scale + 4);
+          for (const t of moved) { t.x += snapped.x - bx; t.y += snapped.y - by; }
+        }
+      }
     }
     if (d.mode === 'resize') {
       l.w = Math.max(24, Math.round(d.layer.w + dx));
@@ -455,6 +525,13 @@ export default function App() {
     apply(next, { history: false });
   };
   const onPointerUp = () => {
+    if (guideDragRef.current) {
+      pastRef.current.push(guideDragRef.current.snapshot);
+      futureRef.current = [];
+      setHist({ past: pastRef.current.length, future: futureRef.current.length });
+      guideDragRef.current = null;
+      return;
+    }
     if (panRef.current) { panRef.current = null; return; }
     if (penDragRef.current) { penDragRef.current = false; return; }
     if (anchorDragRef.current) {
@@ -727,7 +804,59 @@ export default function App() {
   };
 
 
-  /* 演示场景（?demo=pen|boolean|trace，截图与验收用） */
+  /* ---------- 构造图：辅助层 / 解构 / 图纸 ---------- */
+  const patchGuideDisplay = (patch: Partial<typeof guideDisplay>) =>
+    mutate((p) => { p.guideDisplay = { ...(p.guideDisplay ?? DEFAULT_GUIDE_DISPLAY), ...patch }; }, 'guide-display');
+  const toggleGuidesVisible = () => {
+    const nextVisible = !guideDisplay.visible;
+    patchGuideDisplay({ visible: nextVisible });
+    flash(nextVisible ? '构造辅助层已显示（G 切换）' : '构造辅助层已隐藏（G 切换，图纸导出仍包含）');
+  };
+  const addGuides = (list: Guide[], label: string) => {
+    mutate((p) => { p.guides = [...(p.guides ?? []), ...list]; });
+    if (list[0]) setSelectedGuideId(list[0].id);
+    flash(label);
+  };
+  const patchGuide = (id: string, patch: Partial<Guide>) =>
+    mutate((p) => { p.guides = (p.guides ?? []).map((g) => (g.id === id ? { ...g, ...patch } : g)); }, `guide-${id}`);
+  const deleteGuide = (g: Guide) => {
+    mutate((p) => {
+      p.guides = (p.guides ?? []).filter((x) => (g.groupId ? x.groupId !== g.groupId : x.id !== g.id));
+    });
+    flash(g.groupId ? `已删除整组「${g.groupName}」` : `已删除「${g.name}」`);
+  };
+  const patchSheet = (patch: Partial<typeof sheet>) =>
+    mutate((p) => { p.construction = { ...(p.construction ?? defaultSheet(p)), ...patch }; }, 'sheet-fields');
+  const exportSheetSvg = () => {
+    download(`${fileBase()}-构造图纸.svg`, new Blob([sheetSvg], { type: 'image/svg+xml' }));
+    flash('构造图纸 SVG 已导出（辅助层始终包含）');
+  };
+  const exportSheetPng = async () => {
+    const img = new Image();
+    await new Promise<void>((resolve, reject) => {
+      img.onload = () => resolve(); img.onerror = () => reject(new Error('图纸渲染失败'));
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(sheetSvg);
+    });
+    const canvas = document.createElement('canvas');
+    canvas.width = 2048; canvas.height = Math.round(2048 * SHEET_H / SHEET_W);
+    canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
+    canvas.toBlob((b) => { if (b) download(`${fileBase()}-构造图纸-2048.png`, b); }, 'image/png');
+    flash('构造图纸 PNG 2048 已导出');
+  };
+  const onGuidePointerDown = (e: React.PointerEvent, g: Guide, mode: 'move' | 'resize') => {
+    if (tool !== 'select' || guideDisplay.locked) return; // 锁定：不拦截，图层可正常拖动
+    e.stopPropagation();
+    setSelectedGuideId(g.id);
+    guideDragRef.current = {
+      id: g.id, mode, startPt: boardPoint(e.clientX, e.clientY),
+      snapshot: cloneProject(projectRef.current),
+      orig: JSON.parse(JSON.stringify(projectRef.current.guides ?? [])) as Guide[],
+    };
+    (e.target as Element).setPointerCapture(e.pointerId);
+  };
+  const selectedGuide = guides.find((g) => g.id === selectedGuideId) ?? null;
+
+  /* 演示场景（?demo=pen|boolean|trace|construction|sheet，截图与验收用） */
   const demoDoneRef = useRef(false);
   useEffect(() => {
     if (demoDoneRef.current) return;
@@ -772,6 +901,38 @@ export default function App() {
       apply(p, { history: false });
       setSelectedIds(p.layers.map((l) => l.id));
       setLeftTab('layers');
+    } else if (demo === 'construction' || demo === 'sheet') {
+      const mark = makeLayer('path', {
+        name: '示例标记', x: 162, y: 262, w: 700, h: 500, pathClosed: true,
+        fillType: 'gradient', c1: '#FDBA74', c2: '#D92D20', strokeWidth: 0,
+        pathAnchors: [
+          { x: 8, y: 78, hIn: null, hOut: [6, -34] },
+          { x: 30, y: 18, hIn: [-14, 16], hOut: [4, 26] },
+          { x: 34, y: 62, hIn: [-16, -8], hOut: [30, -14] },
+          { x: 98, y: 6, hIn: [-34, 22], hOut: null },
+          { x: 44, y: 84, hIn: [26, -16], hOut: [-18, 10] },
+          { x: 12, y: 94, hIn: [10, 4], hOut: [-6, -8] },
+        ],
+      });
+      const p = cloneProject(projectRef.current);
+      p.name = '示例品牌'; p.mode = 'logo';
+      p.bg = { transparent: true, fillType: 'solid', c1: '#FFFFFF', c2: '#FFFFFF', angle: 0, radius: 0 };
+      p.layers = [mark];
+      const preset = GUIDE_PRESETS[0].build(1024, 1024);
+      p.guides = [...preset, makeGuide('frame', { name: '标记包围框', x: 162, y: 262, w: 700, h: 500 })];
+      p.guideDisplay = { visible: true, opacity: 0.95, color: '#1A1A1A', locked: false };
+      p.construction = {
+        designer: 'LogoStudio', brand: '示例品牌', date: '2026',
+        reference: '标志以一道上扬弧线表达速度与动势：左下圆弧收束重心，长尾指向右上。构造圆标示弧线曲率，包围框限定占位比例，黄金圆组给出半径层级。构造图为比例说明，贴合程度取决于手动对齐。',
+        finalMono: true,
+      };
+      apply(p, { history: false });
+      setSelectedId(mark.id);
+      setSelectedGuideId(preset[5].id);
+      setDeconstruct(true);
+      setLeftTab('layers');
+      if (demo === 'sheet') setSheetPreview(true);
+      setTimeout(() => document.getElementById('construction-panel')?.scrollIntoView({ block: 'start' }), 350);
     } else if (demo === 'trace') {
       const size = 512;
       const canvas = document.createElement('canvas');
@@ -1003,7 +1164,7 @@ export default function App() {
           <span className="brand-mark" aria-hidden>
             <svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 2 C13.4 8.6 15.4 10.6 22 12 C15.4 13.4 13.4 15.4 12 22 C10.6 15.4 8.6 13.4 2 12 C8.6 10.6 10.6 8.6 12 2 Z" fill="#D92D20" /></svg>
           </span>
-          <div><strong>LogoStudio</strong><small>v0.3.0</small></div>
+          <div><strong>LogoStudio</strong><small>v0.3.1</small></div>
         </div>
         <input className="project-name" value={project.name} aria-label="工程名"
           onChange={(e) => mutate((p) => { p.name = e.target.value; }, 'rename-project')} />
@@ -1034,6 +1195,12 @@ export default function App() {
           <button className={`btn toggle${gridMode === '8x8' ? ' on' : ''}`} title="8×8 构造网格（Apple 建议）"
             onClick={() => setGridMode(gridMode === '8x8' ? 'off' : '8x8')}>8×8</button>
           <button className={`btn toggle${showSafe ? ' on' : ''}`} title="安全区" onClick={() => setShowSafe((v) => !v)}>安全区</button>
+          <button className={`btn toggle${guidesShown ? ' on' : ''}`}
+            title="显示/隐藏构造辅助层（快捷键 G 或 Ctrl+;）。普通导出永不包含辅助层，构造图纸始终包含"
+            onClick={toggleGuidesVisible}>构造层{guides.length ? ` ${guides.length}` : ''}</button>
+          <button className={`btn toggle${deconstruct ? ' on' : ''}`}
+            title="解构视图：灰填充 + 黑构造线（强制显示辅助层），再点恢复彩色"
+            onClick={() => setDeconstruct((v) => !v)}>解构视图</button>
         </div>
         <div className="seg compact appearance-seg" title="外观变体预览">
           {([['default', 'Default'], ['dark', 'Dark'], ['clear', 'Clear'], ['tinted', 'Tinted']] as [Appearance, string][]).map(([id, label]) => (
@@ -1066,6 +1233,10 @@ export default function App() {
                 download(`${fileBase()}-showcase.html`, new Blob([buildShowcaseHtml(svg, project.name)], { type: 'text/html' }));
                 setExportOpen(false); flash('交互式展示 HTML 已导出');
               }}>交互式展示 HTML</button>
+              <span className="export-head">构造图纸（辅助层始终包含）</span>
+              <button onClick={() => { exportSheetSvg(); setExportOpen(false); }}>构造图纸 SVG</button>
+              <button onClick={() => { void exportSheetPng(); setExportOpen(false); }}>构造图纸 PNG 2048</button>
+              <button onClick={() => { setSheetPreview(true); setExportOpen(false); }}>构造图纸预览</button>
               <button onClick={() => { saveProjectFile(); setExportOpen(false); }}>工程 JSON</button>
             </div>
           )}
@@ -1255,6 +1426,126 @@ export default function App() {
                   <span className="layer-name-static">背景（点选编辑）{project.bg.transparent ? ' · 透明' : ''}</span>
                   <span className="swatch" style={{ background: project.bg.transparent ? 'repeating-conic-gradient(#ddd 0 25%, #fff 0 50%) 0 0/10px 10px' : `linear-gradient(135deg, ${project.bg.c1}, ${project.bg.c2})` }} />
                 </div>
+                <section className="construction-panel" id="construction-panel">
+                  <h3>构造图 · 构造辅助层</h3>
+                  <p className="hint">构造圆/线/框叠在作品上标示比例与曲率，拖动图层时自动吸附。辅助层只在编辑与构造图纸中出现，普通 PNG/SVG/资产包导出永不包含。</p>
+                  <div className="draw-row">
+                    <button className={`btn small toggle${guideDisplay.visible ? ' on' : ''}`} onClick={toggleGuidesVisible}
+                      title="总开关（快捷键 G 或 Ctrl+;）">
+                      {guideDisplay.visible ? '隐藏构造辅助层' : '显示构造辅助层'} G
+                    </button>
+                    <button className={`btn small toggle${deconstruct ? ' on' : ''}`}
+                      title="灰填充 + 黑构造线，强制显示辅助层"
+                      onClick={() => setDeconstruct((v) => !v)}>解构视图</button>
+                    <button className={`btn small toggle${guideDisplay.locked ? ' on' : ''}`}
+                      title="锁定后画布上拖不动辅助层，避免误拖"
+                      onClick={() => patchGuideDisplay({ locked: !guideDisplay.locked })}>
+                      {guideDisplay.locked ? '已锁定辅助层' : '锁定辅助层'}
+                    </button>
+                  </div>
+                  <SliderField label="辅助层不透明度" value={Math.round(guideDisplay.opacity * 100)} min={10} max={100}
+                    onChange={(v) => patchGuideDisplay({ opacity: v / 100 })} format={(v) => `${Math.round(v)}%`} />
+                  <div className="draw-row" title="辅助层颜色">
+                    <span className="hint">颜色</span>
+                    {([['#1A1A1A', '黑'], ['#8A8A8A', '灰'], ['#D92D20', '绯红'], ['#0A84FF', '蓝']] as [string, string][]).map(([c, label]) => (
+                      <button key={c} className={`chip${guideDisplay.color === c ? ' on' : ''}`}
+                        onClick={() => patchGuideDisplay({ color: c })}>
+                        <span className="guide-color-dot" style={{ background: c }} />{label}
+                      </button>
+                    ))}
+                  </div>
+                  <h4>添加构造辅助层</h4>
+                  <div className="draw-grid">
+                    <button className="btn small" onClick={() => addGuides([makeGuide('circle', { cx: dims.w / 2, cy: dims.h / 2, r: Math.min(dims.w, dims.h) / 4 })], '已添加构造圆（拖圆心移动、拖右点改半径）')}>+ 构造圆</button>
+                    <button className="btn small" onClick={() => addGuides([makeGuide('line', lineFromPoints(dims.w / 2, 0, 90))], '已添加构造线（拖线移动）')}>+ 构造线</button>
+                    <button className="btn small" onClick={() => addGuides([makeGuide('frame', { x: dims.w * 0.15, y: dims.h * 0.15, w: dims.w * 0.7, h: dims.h * 0.7 })], '已添加构造框（拖框移动、拖右下角缩放）')}>+ 构造框</button>
+                    <button className="btn small" disabled={!selected}
+                      title="包围框 + 内切/外接圆 + 中心十字 + 圆角圆/锚点曲率圆"
+                      onClick={() => selected && addGuides(guidesFromLayer(selected), `已从「${selected.name}」生成构造组`)}>从选中形状生成</button>
+                  </div>
+                  <h4>构造预设</h4>
+                  <div className="draw-grid">
+                    {GUIDE_PRESETS.map((preset) => (
+                      <button key={preset.id} className="btn small" title={preset.hint}
+                        onClick={() => addGuides(preset.build(dims.w, dims.h), `已添加「${preset.label}」（整组可拖动）`)}>{preset.label}</button>
+                    ))}
+                  </div>
+                  <p className="hint">黄金比例构造多为后人反推，网格构造才是常用规范；构造图为比例说明，圆与曲线贴合程度取决于手动对齐。</p>
+                  {guides.length > 0 && <>
+                    <h4>辅助层列表（{guides.length}）</h4>
+                    <div className="layer-list guide-list">
+                      {guides.map((g) => (
+                        <div key={g.id} className={`layer-row${g.id === selectedGuideId ? ' on' : ''}${g.visible ? '' : ' hidden-layer'}`}
+                          onClick={() => setSelectedGuideId(g.id)}>
+                          <span className="layer-type">{g.kind === 'circle' ? '圆' : g.kind === 'line' ? '线' : '框'}</span>
+                          <span className="layer-name-static">{g.name}{g.groupName ? ` · ${g.groupName}` : ''}</span>
+                          <button className="mini" title={g.visible ? '隐藏这一条' : '显示这一条'}
+                            onClick={(e) => { e.stopPropagation(); patchGuide(g.id, { visible: !g.visible }); }}>{g.visible ? '显' : '隐'}</button>
+                          <button className="mini" title="虚线/实线"
+                            onClick={(e) => { e.stopPropagation(); patchGuide(g.id, { dashed: !g.dashed }); }}>{g.dashed ? '虚' : '实'}</button>
+                          <button className="mini danger" title={g.groupId ? '删除整组' : '删除'}
+                            onClick={(e) => { e.stopPropagation(); deleteGuide(g); }}>删</button>
+                        </div>
+                      ))}
+                    </div>
+                    <button className="btn small" onClick={() => { mutate((p) => { p.guides = []; }); setSelectedGuideId(null); flash('构造辅助层已清空'); }}>清空全部辅助层</button>
+                  </>}
+                  {selectedGuide && (
+                    <div className="guide-props">
+                      <h4>{selectedGuide.name} 参数</h4>
+                      {selectedGuide.kind === 'circle' && <>
+                        <SliderField label="圆心 X" value={Math.round(selectedGuide.cx ?? 0)} min={-200} max={dims.w + 200}
+                          onChange={(v) => patchGuide(selectedGuide.id, { cx: v })} />
+                        <SliderField label="圆心 Y" value={Math.round(selectedGuide.cy ?? 0)} min={-200} max={dims.h + 200}
+                          onChange={(v) => patchGuide(selectedGuide.id, { cy: v })} />
+                        <SliderField label="半径 r" value={Math.round(selectedGuide.r ?? 0)} min={8} max={Math.max(dims.w, dims.h)}
+                          onChange={(v) => patchGuide(selectedGuide.id, { r: v })} />
+                      </>}
+                      {selectedGuide.kind === 'line' && <>
+                        <SliderField label="方向角" value={Math.round(selectedGuide.angle ?? 0)} min={0} max={180}
+                          onChange={(v) => patchGuide(selectedGuide.id, { angle: v })} format={(v) => `${Math.round(v)}°`} />
+                        <SliderField label="偏移 offset" value={Math.round(selectedGuide.offset ?? 0)} min={-Math.max(dims.w, dims.h)} max={Math.max(dims.w, dims.h)}
+                          onChange={(v) => patchGuide(selectedGuide.id, { offset: v })} />
+                        <div className="chips">
+                          {([[0, '水平'], [90, '垂直'], [45, '45°'], [137.5, '黄金角 137.5°']] as [number, string][]).map(([ang, label]) => (
+                            <button key={label} className="chip"
+                              onClick={() => patchGuide(selectedGuide.id, { angle: ang })}>{label}</button>
+                          ))}
+                        </div>
+                      </>}
+                      {selectedGuide.kind === 'frame' && <>
+                        <SliderField label="框 X" value={Math.round(selectedGuide.x ?? 0)} min={-200} max={dims.w}
+                          onChange={(v) => patchGuide(selectedGuide.id, { x: v })} />
+                        <SliderField label="框 Y" value={Math.round(selectedGuide.y ?? 0)} min={-200} max={dims.h}
+                          onChange={(v) => patchGuide(selectedGuide.id, { y: v })} />
+                        <SliderField label="框宽" value={Math.round(selectedGuide.w ?? 0)} min={24} max={dims.w * 1.5}
+                          onChange={(v) => patchGuide(selectedGuide.id, { w: v })} />
+                        <SliderField label="框高" value={Math.round(selectedGuide.h ?? 0)} min={24} max={dims.h * 1.5}
+                          onChange={(v) => patchGuide(selectedGuide.id, { h: v })} />
+                      </>}
+                    </div>
+                  )}
+                  <h4>构造图纸导出</h4>
+                  <label className="stack-field"><span>设计师 Designer</span>
+                    <input value={sheet.designer} onChange={(e) => patchSheet({ designer: e.target.value })} /></label>
+                  <label className="stack-field"><span>品牌 Brand</span>
+                    <input value={sheet.brand} onChange={(e) => patchSheet({ brand: e.target.value })} /></label>
+                  <label className="stack-field"><span>日期 Date</span>
+                    <input value={sheet.date} onChange={(e) => patchSheet({ date: e.target.value })} /></label>
+                  <label className="stack-field"><span>REFERENCE 说明</span>
+                    <textarea className="prompt-box" rows={4} value={sheet.reference}
+                      onChange={(e) => patchSheet({ reference: e.target.value })} /></label>
+                  <label className="check-row">
+                    <input type="checkbox" checked={sheet.finalMono}
+                      onChange={(e) => patchSheet({ finalMono: e.target.checked })} />
+                    右下成稿用单色黑（关 = 原色）
+                  </label>
+                  <div className="draw-row">
+                    <button className="btn small" onClick={() => setSheetPreview(true)}>图纸预览</button>
+                    <button className="btn small" onClick={exportSheetSvg}>导出图纸 SVG</button>
+                    <button className="btn small" onClick={() => void exportSheetPng()}>导出图纸 PNG 2048</button>
+                  </div>
+                </section>
               </>
             )}
             {leftTab === 'inspiration' && (
@@ -1269,13 +1560,15 @@ export default function App() {
                 flash={flash} />
             )}
             {leftTab === 'specs' && <SpecPanel onApplyPreset={(seed) => { applySpecPreset(seed); goManual(); }} flash={flash} />}
-            {leftTab === 'showcase' && <ShowcasePanel project={project} flash={flash} />}
+            {leftTab === 'showcase' && <ShowcasePanel project={project} flash={flash}
+              onSheetPreview={() => setSheetPreview(true)} onSheetSvg={exportSheetSvg}
+              onSheetPng={() => void exportSheetPng()} />}
           </div>
         </aside>
 
         <main className="center" ref={centerRef}>
           <div className="canvas-scroll">
-            <div className={`board${project.bg.transparent && appearance !== 'dark' && appearance !== 'tinted' ? ' checker' : ''}${tool === 'pen' ? ' pen-mode' : ''}${tool === 'hand' ? ' hand-mode' : ''}`}
+            <div className={`board${!deconstruct && project.bg.transparent && appearance !== 'dark' && appearance !== 'tinted' ? ' checker' : ''}${tool === 'pen' ? ' pen-mode' : ''}${tool === 'hand' ? ' hand-mode' : ''}`}
               ref={boardRef}
               style={{ width: dims.w * scale, height: dims.h * scale, transform: `translate(${pan.x}px, ${pan.y}px)` }}
               onPointerDown={onBoardPointerDown}
@@ -1287,8 +1580,8 @@ export default function App() {
                 const f = e.dataTransfer.files?.[0];
                 if (f && f.type.startsWith('image/')) void loadTraceImage(f);
               }}>
-              <div className="board-svg" style={{ borderRadius: (project.mode === 'icon' ? project.bg.radius : 0) * scale }}
-                dangerouslySetInnerHTML={{ __html: svg }} />
+              <div className="board-svg" style={{ borderRadius: (deconstruct ? 0 : project.mode === 'icon' ? project.bg.radius : 0) * scale }}
+                dangerouslySetInnerHTML={{ __html: canvasSvg }} />
               {gridMode !== 'off' && (
                 <div className="grid-overlay" style={{ backgroundSize: `${gridSize}px ${gridSize}px` }} />
               )}
@@ -1315,6 +1608,47 @@ export default function App() {
                   </>}
                 </div>
               ))}
+
+              {guidesShown && guides.length > 0 && (
+                <svg className="edit-overlay guide-overlay" viewBox={`0 0 ${dims.w} ${dims.h}`}
+                  style={{ opacity: deconstruct ? 1 : guideDisplay.opacity }}>
+                  {guides.filter((g) => g.visible).map((g) => {
+                    const color = deconstruct ? '#1A1A1A' : guideDisplay.color;
+                    const sel = g.id === selectedGuideId;
+                    const common = {
+                      fill: 'none', stroke: sel ? '#0A84FF' : color,
+                      strokeWidth: (sel ? 2.4 : 1.6) / scale,
+                      strokeDasharray: g.dashed ? `${8 / scale} ${6 / scale}` : undefined,
+                      style: { pointerEvents: 'stroke' as const, cursor: guideDisplay.locked ? 'default' : 'move' },
+                      onPointerDown: (e: React.PointerEvent) => onGuidePointerDown(e, g, 'move'),
+                    };
+                    if (g.kind === 'circle') return (
+                      <g key={g.id}>
+                        <circle cx={g.cx} cy={g.cy} r={g.r} {...common} />
+                        <circle cx={g.cx} cy={g.cy} r={4 / scale} fill={color} stroke="none"
+                          style={{ pointerEvents: 'all', cursor: guideDisplay.locked ? 'default' : 'move' }}
+                          onPointerDown={(e) => onGuidePointerDown(e, g, 'move')} />
+                        {!guideDisplay.locked && (
+                          <circle cx={(g.cx ?? 0) + (g.r ?? 0)} cy={g.cy} r={6 / scale} className="handle-dot"
+                            onPointerDown={(e) => onGuidePointerDown(e, g, 'resize')} />
+                        )}
+                      </g>
+                    );
+                    if (g.kind === 'frame') return (
+                      <g key={g.id}>
+                        <rect x={g.x} y={g.y} width={g.w} height={g.h} {...common} />
+                        {!guideDisplay.locked && (
+                          <rect x={(g.x ?? 0) + (g.w ?? 0) - 6 / scale} y={(g.y ?? 0) + (g.h ?? 0) - 6 / scale}
+                            width={12 / scale} height={12 / scale} className="anchor-dot"
+                            onPointerDown={(e) => onGuidePointerDown(e, g, 'resize')} />
+                        )}
+                      </g>
+                    );
+                    const [[x1, y1], [x2, y2]] = lineEndpoints(g, dims.w, dims.h);
+                    return <line key={g.id} x1={x1} y1={y1} x2={x2} y2={y2} {...common} />;
+                  })}
+                </svg>
+              )}
               {marquee && (
                 <div className="marquee" style={{
                   left: Math.min(marquee.x0, marquee.x1) * scale,
@@ -1619,6 +1953,20 @@ export default function App() {
           </div>
         </aside>
       </div>
+      {sheetPreview && (
+        <div className="sheet-preview-backdrop" onClick={() => setSheetPreview(false)}>
+          <div className="sheet-preview" onClick={(e) => e.stopPropagation()}>
+            <div className="sheet-preview-head">
+              <b>构造图纸预览</b>
+              <span className="hint">辅助层始终包含在图纸中；普通 PNG/SVG 导出永不包含</span>
+              <button className="btn small" onClick={exportSheetSvg}>导出 SVG</button>
+              <button className="btn small" onClick={() => void exportSheetPng()}>导出 PNG 2048</button>
+              <button className="btn small" onClick={() => setSheetPreview(false)}>关闭</button>
+            </div>
+            <div className="sheet-preview-body" dangerouslySetInnerHTML={{ __html: sheetSvg }} />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

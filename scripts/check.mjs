@@ -279,4 +279,55 @@ ok(RECIPES.length === 8, `生成配方 ${RECIPES.length} 张（轻拟物/Cute3D/
 ok(RECIPES.every((r) => r.scene && r.steps.length >= 3 && r.prompt.includes('{') && r.local && r.external),
   '每张配方含适用场景/流程/提示词模板/本地与外部标注');
 
+console.log('== 构造图：预设 / 吸附 / 解构 / 图纸 / 显示控制 ==');
+const cons = await import('../src/construction.ts');
+ok(Math.abs(cons.PHI - 1.6180339887) < 1e-9, '黄金比 φ ≈ 1.618');
+const gg = cons.goldenGrid(1024, 1024);
+const gv = gg.filter((g) => g.kind === 'line' && Math.round(g.angle) === 90).map((g) => cons.linePoint(g)[0]).sort((a, b) => a - b);
+ok(Math.abs(gv[0] - 1024 * (1 - 1 / cons.PHI)) < 1 && Math.abs(gv[1] - 1024 / cons.PHI) < 1,
+  `黄金分割竖线在 ${Math.round(gv[0])}/${Math.round(gv[1])}（φ 分割）`);
+const gc = cons.goldenCircles(1024, 1024);
+ok(gc.length === 6 && gc.every((g) => g.groupId && g.groupId === gc[0].groupId), '黄金圆组 6 圆同组（可整组拖动）');
+const diameters = gc.map((g) => g.r * 2).sort((a, b) => a - b);
+ok(cons.FIBONACCI.every((d, i) => Math.abs(diameters[i] / diameters[5] - d / 13) < 0.01),
+  '黄金圆直径比 = 斐波那契 1/2/3/5/8/13');
+ok(cons.grid8x8(1024, 1024).length === 15, '8×8 网格 = 外框 + 14 线');
+ok(cons.concentricCircles(1024, 1024).length === 5, '同心圆组 5 圆');
+ok(cons.GUIDE_PRESETS.length === 6, '构造预设 6 种（黄金圆/黄金网格/三分/对角线/同心圆/8×8）');
+const fromRect = cons.guidesFromLayer(makeLayer('rect', { x: 100, y: 100, w: 400, h: 300, radius: 60 }));
+ok(fromRect.some((g) => g.kind === 'frame') && fromRect.filter((g) => g.name.includes('圆角圆')).length === 4
+  && fromRect.some((g) => g.name === '内切圆') && fromRect.some((g) => g.name === '外接圆'),
+  '从选中形状生成：包围框+内切/外接圆+4 圆角圆');
+const snap = cons.snapBoxToGuides({ x: 505, y: 100, w: 200, h: 200 },
+  [cons.makeGuide('circle', { cx: 512, cy: 512, r: 300 })], 12);
+ok(snap.x === 512 && snap.snappedX, '吸附：图层左缘吸到构造圆圆心 x=512');
+const diagSnap = cons.snapBoxToGuides({ x: 400, y: 420, w: 100, h: 100 },
+  [cons.makeGuide('line', cons.lineFromPoints(0, 0, 45))], 40);
+ok(Math.abs((diagSnap.x + 50) - (diagSnap.y + 50)) < 0.2, '吸附：盒中心投影到 45° 构造线');
+const guideProject = {
+  ...penProject,
+  guides: gc, guideDisplay: { visible: false, opacity: 0.5, color: '#D92D20', locked: true },
+  construction: { designer: 'Maxx', brand: '示例品牌', date: '2026', reference: '说明文字', finalMono: true },
+};
+const guideRT = validateProject(JSON.parse(JSON.stringify(guideProject)));
+ok(guideRT.guides.length === 6 && guideRT.guideDisplay.visible === false && guideRT.guideDisplay.locked === true
+  && guideRT.guideDisplay.color === '#D92D20' && guideRT.construction.brand === '示例品牌',
+  '构造辅助层+显示控制+图纸字段工程 JSON 往返');
+ok(!ser2(guideProject).includes('黄金圆') && ser2(guideProject).includes('viewBox'),
+  '普通 SVG 导出不含构造辅助层');
+const decon = cons.deconstructedProject(templates[0].project);
+ok(decon.layers.every((l) => l.c1 === cons.DECONSTRUCT_GRAY && l.shadowBlur === 0 && l.gloss === 0),
+  '解构视图：扁平灰填充、关阴影高光');
+ok(cons.constructionViewSvg(guideProject, gc).includes(cons.DECONSTRUCT_GRAY), '构造视图含灰标记');
+const sheetSvg = cons.buildConstructionSheetSvg(guideProject, gc, guideProject.construction);
+ok(sheetSvg.includes('DESIGNER') && sheetSvg.includes('Maxx') && sheetSvg.includes('示例品牌')
+  && sheetSvg.includes('REFERENCE') && sheetSvg.includes('说明文字'),
+  '构造图纸含表头/品牌/REFERENCE');
+ok((sheetSvg.match(/<circle/g) ?? []).length >= 6, '构造图纸含全部构造圆（总开关隐藏也包含）');
+ok(sheetSvg.includes(`viewBox="0 0 ${cons.SHEET_W} ${cons.SHEET_H}"`) && sheetSvg.includes(cons.PAPER),
+  '构造图纸尺寸与米白纸面');
+ok(inspirationSeeds.some((x) => x.id === 'style-construction-grid' && x.note.includes('后人反推')),
+  '灵感库构造图风格卡（含黄金比例诚实注记）');
+
+
 console.log(`\n全部通过：${passed} 项断言`);

@@ -496,3 +496,17 @@
 .recipe-external { color: #9a5b00; }
 .recipe-hint { background: #fff4e5; border: 1px solid #f0d9ae; border-radius: 8px; padding: 7px 9px; }
 .workspace.with-rail { grid-template-columns: 54px 308px 1fr 312px; }
+
+/* 构造图 v0.3.1 */
+.construction-panel { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 4px; }
+.construction-panel h4 { margin: 12px 0 6px; font-size: 12px; color: var(--muted); }
+.guide-overlay { z-index: 5; }
+.guide-color-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; border: 1px solid rgba(0,0,0,.18); }
+.guide-list .layer-name-static { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.sheet-preview-backdrop { position: fixed; inset: 0; background: rgba(20,20,24,.55); z-index: 60; display: flex; align-items: center; justify-content: center; padding: 24px; }
+.sheet-preview { background: var(--panel, #ECECEC); border-radius: 12px; box-shadow: 0 24px 64px rgba(0,0,0,.4); max-width: 760px; width: 100%; max-height: 94vh; display: flex; flex-direction: column; overflow: hidden; }
+.sheet-preview-head { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.sheet-preview-head .hint { flex: 1; margin: 0; }
+.sheet-preview-body { overflow: auto; padding: 14px; background: #6F6F6F; }
+.sheet-preview-body svg { width: 100%; height: auto; display: block; box-shadow: 0 8px 32px rgba(0,0,0,.35); }
+.construction-panel .draw-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

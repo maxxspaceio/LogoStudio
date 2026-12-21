@@ -133,6 +133,12 @@ inspirationSeeds.push(
     note: 'IP 吉祥物技能的配套站：免费现成 Logo（商用条件以站内说明为准）。',
     palette: ['#FAF7F0', '#2B2B33', '#B5C9A8'],
   },
+  {
+    id: 'style-construction-grid', title: '风格 · 构造图 Construction Grid', kind: 'style',
+    url: 'https://logobook.com', tags: ['风格卡', '构造图', '规范'],
+    note: '灰填充标记 + 黑构造圆/线/框 + 蓝图纸表头（设计师/品牌/日期）+ 右下成稿框。黄金比例构造多为后人反推，网格构造才是常用规范；构造图为比例说明，贴合靠手动对齐。手工设计「构造图」面板可生成。',
+    palette: ['#8A8A8A', '#1A1A1A', '#F4F2ED'], effectId: 'flat', paletteIndex: 11,
+  },
   { id: 'guizang-ai', title: 'guizang.ai', kind: 'library', url: 'https://guizang.ai', tags: ['案例库', '作者站'], note: '歸藏个人站与作品。', palette: ['#17181F', '#F5B544', '#FBF8F1'] },
 );
 
