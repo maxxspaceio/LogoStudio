@@ -1,0 +1,575 @@
+/**
+ * 图标编辑器核心模型：图层、工程、SVG 序列化、ICO 打包、设计系统 token。
+ * 纯逻辑、无 DOM 依赖，可在 Node 里直接跑 sanity check（scripts/check.mjs）。
+ */
+import { glyphById } from './glyphs.ts';
+import { renderElement } from './elements.ts';
+
+export type LayerType =
+  | 'rect' | 'circle' | 'blob' | 'spark' | 'ring' | 'pill' | 'triangle'
+  | 'heart' | 'leaf' | 'wave' | 'glyph' | 'text' | 'mascot' | 'svg' | 'element';
+
+export type FaceEyes = 'round' | 'happy' | 'wink' | 'sleepy' | 'star' | 'pill' | 'dot' | 'halflid' | 'brows';
+export type FaceMouth = 'smile' | 'open' | 'cat' | 'flat' | 'o';
+
+export interface Layer {
+  id: string;
+  type: LayerType;
+  name: string;
+  x: number; y: number; w: number; h: number;
+  rotation: number;
+  opacity: number;
+  visible: boolean;
+  locked: boolean;
+  flipX: boolean;
+  /** 填充：solid 用 c1，gradient 用 c1→c2 + angle */
+  fillType: 'solid' | 'gradient';
+  c1: string; c2: string; angle: number;
+  strokeColor: string; strokeWidth: number;
+  /** 圆角（rect）/ 环厚度（ring） */
+  radius: number;
+  shadowBlur: number; shadowY: number; shadowOpacity: number; shadowColor: string;
+  /** 顶部高光强度 0–1 */
+  gloss: number;
+  /** 贴纸描边（die-cut sticker outline）宽度，0=关 */
+  stickerWidth: number;
+  stickerColor: string;
+  // glyph / element
+  glyphId?: string;
+  elementId?: string;
+  // text
+  text?: string; fontSize?: number; fontWeight?: number; fontFamily?: string; letterSpacing?: number;
+  // mascot face
+  eyes?: FaceEyes; mouth?: FaceMouth; cheeks?: boolean;
+  // raw svg (AI 载入)
+  svgInner?: string;
+}
+
+export interface Bg {
+  /** 透明背景（Logo 模式导出 PNG/SVG 透明） */
+  transparent?: boolean;
+  fillType: 'solid' | 'gradient';
+  c1: string; c2: string; angle: number;
+  /** squircle 圆角，0–480 */
+  radius: number;
+}
+
+export type ArtboardMode = 'icon' | 'logo' | 'horizontal' | 'vertical';
+export const ARTBOARDS: Record<ArtboardMode, { w: number; h: number; label: string }> = {
+  icon: { w: 1024, h: 1024, label: 'App 图标' },
+  logo: { w: 1024, h: 1024, label: 'Logo 标志' },
+  horizontal: { w: 1600, h: 600, label: '横版组合' },
+  vertical: { w: 1024, h: 1280, label: '竖版组合' },
+};
+export const artboardOf = (p: Project) => ARTBOARDS[p.mode ?? 'icon'];
+
+export interface Project {
+  version: 2;
+  name: string;
+  mode: ArtboardMode;
+  /** 候选对比中选中的 option 编号，如 option-05 */
+  selectedOption?: string;
+  bg: Bg;
+  layers: Layer[];
+}
+
+let seq = 0;
+export const uid = () => `l${Date.now().toString(36)}${(seq++).toString(36)}`;
+
+export function makeLayer(type: LayerType, patch: Partial<Layer> = {}): Layer {
+  const base: Layer = {
+    id: uid(), type, name: type,
+    x: 272, y: 272, w: 480, h: 480, rotation: 0, opacity: 1,
+    visible: true, locked: false, flipX: false,
+    fillType: 'gradient', c1: '#7DD3FC', c2: '#2563EB', angle: 135,
+    strokeColor: '#12233A', strokeWidth: 0, radius: 96,
+    shadowBlur: 0, shadowY: 0, shadowOpacity: 0.28, shadowColor: '#000000',
+    gloss: 0, stickerWidth: 0, stickerColor: '#FFFFFF',
+  };
+  const l = { ...base, ...patch };
+  if (type === 'glyph' && !l.glyphId) l.glyphId = 'sparkles';
+  if (type === 'text') { l.text ??= 'Aa'; l.fontSize ??= 360; l.fontWeight ??= 800; l.fontFamily ??= 'rounded'; l.letterSpacing ??= 0; }
+  if (type === 'mascot') { l.eyes ??= 'round'; l.mouth ??= 'smile'; l.cheeks ??= true; l.fillType = patch.fillType ?? 'solid'; l.c1 = patch.c1 ?? '#FF9EBB'; }
+  if (type === 'ring') l.radius = patch.radius ?? 92;
+  return l;
+}
+
+export const cloneProject = (p: Project): Project => JSON.parse(JSON.stringify(p)) as Project;
+
+export function emptyProject(name = '未命名图标'): Project {
+  return {
+    version: 2, name, mode: 'icon',
+    bg: { fillType: 'gradient', c1: '#F6F1E7', c2: '#E8DFCE', angle: 135, radius: 228 },
+    layers: [],
+  };
+}
+
+export function validateProject(v: unknown): Project | null {
+  if (!v || typeof v !== 'object') return null;
+  const p = v as Project;
+  if (!p.bg || !Array.isArray(p.layers)) return null;
+  const layers = p.layers.filter((l) => l && typeof l.type === 'string' && typeof l.x === 'number')
+    .map((l) => ({ ...makeLayer(l.type), ...l }));
+  return {
+    version: 2,
+    mode: (['icon', 'logo', 'horizontal', 'vertical'] as const).includes(p.mode) ? p.mode : 'icon',
+    name: typeof p.name === 'string' ? p.name : '未命名图标',
+    bg: { ...{ fillType: 'gradient' as const, c1: '#FFFFFF', c2: '#E5E7EB', angle: 135, radius: 228 }, ...p.bg },
+    layers,
+  };
+}
+
+/* ---------------- 设计系统 token ---------------- */
+
+export interface Palette { name: string; c1: string; c2: string; ink: string; soft: string }
+export const palettes: Palette[] = [
+  { name: '暖纸墨', c1: '#F6F1E7', c2: '#E3D8C3', ink: '#23201B', soft: '#C9B99B' },
+  { name: '天空蓝', c1: '#7DD3FC', c2: '#2563EB', ink: '#FFFFFF', soft: '#DBEAFE' },
+  { name: '翡翠绿', c1: '#6EE7B7', c2: '#059669', ink: '#FFFFFF', soft: '#D1FAE5' },
+  { name: '珊瑚橙', c1: '#FDBA74', c2: '#EA580C', ink: '#FFFFFF', soft: '#FFEDD5' },
+  { name: '葡萄紫', c1: '#C4B5FD', c2: '#7C3AED', ink: '#FFFFFF', soft: '#EDE9FE' },
+  { name: '玫瑰粉', c1: '#FDA4AF', c2: '#E11D48', ink: '#FFFFFF', soft: '#FFE4E6' },
+  { name: '深海夜', c1: '#1E4A6B', c2: '#0B2239', ink: '#7DD3FC', soft: '#164E63' },
+  { name: '墨黑金', c1: '#3A3F4A', c2: '#14161C', ink: '#F5B544', soft: '#2A2E38' },
+  { name: '薄荷奶', c1: '#CCFBF1', c2: '#5EEAD4', ink: '#0F766E', soft: '#F0FDFA' },
+  { name: '柠檬黄', c1: '#FDE68A', c2: '#F59E0B', ink: '#713F12', soft: '#FEF3C7' },
+  { name: '樱桃红', c1: '#FCA5A5', c2: '#DC2626', ink: '#FFFFFF', soft: '#FEE2E2' },
+  { name: '雾灰蓝', c1: '#E2E8F0', c2: '#94A3B8', ink: '#1E293B', soft: '#F1F5F9' },
+  { name: '粉彩薄荷', c1: '#DFF5E9', c2: '#B9E8CF', ink: '#0B7A55', soft: '#EFFAF3' },
+  { name: '粉彩奶黄', c1: '#FFF3D6', c2: '#FFE3A3', ink: '#B45309', soft: '#FFFBEB' },
+  { name: '粉彩雾蓝', c1: '#E3ECFD', c2: '#C3D6FA', ink: '#1E3A8A', soft: '#EFF6FF' },
+  { name: '粉彩樱粉', c1: '#FDE7F1', c2: '#FBCFE3', ink: '#9D174D', soft: '#FFF1F7' },
+];
+
+export const gradientPresets: { name: string; c1: string; c2: string; angle: number }[] = [
+  { name: '虹彩玻璃', c1: '#A5F3FC', c2: '#C4B5FD', angle: 135 },
+  { name: '落日', c1: '#FDBA74', c2: '#F43F5E', angle: 120 },
+  { name: '深海', c1: '#38BDF8', c2: '#1E3A8A', angle: 160 },
+  { name: '抹茶', c1: '#BEF264', c2: '#16A34A', angle: 135 },
+  { name: '葡萄汽水', c1: '#E879F9', c2: '#6D28D9', angle: 140 },
+  { name: '奶油', c1: '#FFF7E6', c2: '#F5D9A8', angle: 135 },
+  { name: '石墨', c1: '#4B5563', c2: '#111827', angle: 150 },
+  { name: '蜜桃', c1: '#FECDD3', c2: '#FB923C', angle: 125 },
+];
+
+export interface EffectStyle {
+  id: string; name: string; hint: string;
+  apply: (l: Layer) => Partial<Layer>;
+}
+export const effectStyles: EffectStyle[] = [
+  {
+    id: 'flat', name: '扁平', hint: '无影无光',
+    apply: () => ({ shadowBlur: 0, shadowY: 0, gloss: 0, strokeWidth: 0 }),
+  },
+  {
+    id: 'soft3d', name: '软 3D', hint: '柔影+顶部高光',
+    apply: () => ({ fillType: 'gradient', shadowBlur: 36, shadowY: 20, shadowOpacity: 0.28, shadowColor: '#000000', gloss: 0.38 }),
+  },
+  {
+    id: 'glass', name: '液态玻璃', hint: ' rim light+透亮',
+    apply: () => ({ shadowBlur: 28, shadowY: 14, shadowOpacity: 0.18, gloss: 0.62, strokeColor: '#FFFFFF', strokeWidth: 5, opacity: 0.94 }),
+  },
+  {
+    id: 'skeuo', name: '拟物', hint: '硬边+深影+强高光',
+    apply: () => ({ fillType: 'gradient', shadowBlur: 22, shadowY: 16, shadowOpacity: 0.42, gloss: 0.55, strokeColor: '#00000055', strokeWidth: 4 }),
+  },
+  {
+    id: 'neon', name: '霓虹', hint: '彩色辉光',
+    apply: (l) => ({ shadowBlur: 52, shadowY: 0, shadowOpacity: 0.85, shadowColor: l.c2, gloss: 0.18, strokeColor: '#FFFFFF', strokeWidth: 3 }),
+  },
+  {
+    id: 'soft-neumorphic', name: '轻拟物', hint: '克制材质感·像精致小物件',
+    apply: () => ({ fillType: 'gradient', shadowBlur: 30, shadowY: 16, shadowOpacity: 0.2, gloss: 0.34, strokeColor: '#FFFFFF', strokeWidth: 3 }),
+  },
+  {
+    id: 'cute3d', name: 'Cute 3D', hint: '明亮圆润·柔和光影',
+    apply: (l) => ({ fillType: 'gradient', shadowBlur: 34, shadowY: 20, shadowOpacity: 0.24, gloss: 0.48, radius: Math.max(l.radius, Math.min(l.w, l.h) * 0.32) }),
+  },
+  {
+    id: 'ceramic', name: 'Worry Stone 陶瓷', hint: '手捏釉面·圆润胖乎',
+    apply: () => ({ fillType: 'gradient', shadowBlur: 26, shadowY: 14, shadowOpacity: 0.18, gloss: 0.58, strokeColor: '#FFFFFF', strokeWidth: 4 }),
+  },
+  {
+    id: 'clay', name: '黏土 Clay', hint: '大圆角+哑光柔影',
+    apply: (l) => ({ shadowBlur: 26, shadowY: 12, shadowOpacity: 0.22, gloss: 0.24, radius: Math.max(l.radius, Math.min(l.w, l.h) * 0.36) }),
+  },
+];
+
+export const radiusTokens = [0, 24, 48, 96, 160, 228, 320, 480];
+
+export const typePresets: { id: string; name: string; family: string; weight: number; spacing: number }[] = [
+  { id: 'rounded', name: '圆润粗体', family: "'SF Pro Rounded',system-ui,-apple-system,'PingFang SC','Microsoft YaHei',sans-serif", weight: 800, spacing: -2 },
+  { id: 'grotesk', name: '现代无衬线', family: "system-ui,-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif", weight: 700, spacing: -4 },
+  { id: 'serif', name: '衬线编辑', family: "Georgia,'Songti SC','SimSun',serif", weight: 700, spacing: 0 },
+  { id: 'mono', name: '等宽代码', family: "'SF Mono',ui-monospace,Consolas,monospace", weight: 700, spacing: 2 },
+  { id: 'hand', name: '手写感', family: "'Segoe Print','Bradley Hand','KaiTi',cursive", weight: 700, spacing: 0 },
+];
+export const fontFamilyOf = (id?: string) => typePresets.find((t) => t.id === id)?.family ?? typePresets[1].family;
+
+/* ---------------- SVG 序列化 ---------------- */
+
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const n = (v: number) => Math.round(v * 10) / 10;
+
+function gradientDef(id: string, c1: string, c2: string, angle: number): string {
+  const rad = ((angle - 90) * Math.PI) / 180;
+  const x1 = 0.5 - Math.cos(rad) / 2, y1 = 0.5 - Math.sin(rad) / 2;
+  const x2 = 0.5 + Math.cos(rad) / 2, y2 = 0.5 + Math.sin(rad) / 2;
+  return `<linearGradient id="${id}" x1="${n(x1)}" y1="${n(y1)}" x2="${n(x2)}" y2="${n(y2)}"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient>`;
+}
+
+/** 单位路径（100×100），渲染时缩放至图层盒。 */
+const UNIT_PATHS: Partial<Record<LayerType, string>> = {
+  blob: 'M50 3 C74 1 95 20 97 45 C99 71 84 95 58 98 C33 101 7 88 3.5 62 C0 37 15 9 38 4.5 C42 3.7 46 3.1 50 3 Z',
+  spark: 'M50 0 C56 32 68 44 100 50 C68 56 56 68 50 100 C44 68 32 56 0 50 C32 44 44 32 50 0 Z',
+  heart: 'M50 90 C24 68 7 51 7 32 C7 17 18 7 31 7 C40 7 47 12 50 19 C53 12 60 7 69 7 C82 7 93 17 93 32 C93 51 76 68 50 90 Z',
+  leaf: 'M14 86 C12 44 38 14 88 10 C90 58 64 88 22 88 C19 88 16 87 14 86 Z',
+  wave: 'M0 62 C16 38 34 38 50 58 C66 78 84 78 100 54 L100 100 L0 100 Z',
+  triangle: 'M50 6 L94 88 Q96 94 89 94 L11 94 Q4 94 6 88 Z',
+};
+
+function mascotSvg(l: Layer): string {
+  const ink = l.strokeColor;
+  const cheek = l.c1;
+  const eyeY = 42, lx = 34, rx = 66;
+  let eyes = '';
+  if (l.eyes === 'happy') {
+    eyes = `<path d="M${lx - 9} ${eyeY + 2} Q${lx} ${eyeY - 10} ${lx + 9} ${eyeY + 2}" fill="none" stroke="${ink}" stroke-width="5.5" stroke-linecap="round"/><path d="M${rx - 9} ${eyeY + 2} Q${rx} ${eyeY - 10} ${rx + 9} ${eyeY + 2}" fill="none" stroke="${ink}" stroke-width="5.5" stroke-linecap="round"/>`;
+  } else if (l.eyes === 'wink') {
+    eyes = `<ellipse cx="${lx}" cy="${eyeY}" rx="6" ry="9" fill="${ink}"/><circle cx="${lx + 2}" cy="${eyeY - 3}" r="2.2" fill="#FFFFFF"/><path d="M${rx - 9} ${eyeY} Q${rx} ${eyeY + 6} ${rx + 9} ${eyeY}" fill="none" stroke="${ink}" stroke-width="5.5" stroke-linecap="round"/>`;
+  } else if (l.eyes === 'sleepy') {
+    eyes = `<path d="M${lx - 9} ${eyeY - 2} Q${lx} ${eyeY + 7} ${lx + 9} ${eyeY - 2}" fill="none" stroke="${ink}" stroke-width="5.5" stroke-linecap="round"/><path d="M${rx - 9} ${eyeY - 2} Q${rx} ${eyeY + 7} ${rx + 9} ${eyeY - 2}" fill="none" stroke="${ink}" stroke-width="5.5" stroke-linecap="round"/>`;
+  } else if (l.eyes === 'star') {
+    const star = (cx: number) => `<path d="M${cx} ${eyeY - 11} L${cx + 3} ${eyeY - 3} L${cx + 11} ${eyeY - 3} L${cx + 4.5} ${eyeY + 2.5} L${cx + 7} ${eyeY + 10} L${cx} ${eyeY + 5.5} L${cx - 7} ${eyeY + 10} L${cx - 4.5} ${eyeY + 2.5} L${cx - 11} ${eyeY - 3} L${cx - 3} ${eyeY - 3} Z" fill="${ink}"/>`;
+    eyes = star(lx) + star(rx);
+  } else if (l.eyes === 'pill') {
+    eyes = `<rect x="${lx - 4.5}" y="${eyeY - 11}" width="9" height="22" rx="4.5" fill="${ink}"/><rect x="${rx - 4.5}" y="${eyeY - 11}" width="9" height="22" rx="4.5" fill="${ink}"/>`;
+  } else if (l.eyes === 'dot') {
+    eyes = `<circle cx="${lx}" cy="${eyeY}" r="5" fill="${ink}"/><circle cx="${rx}" cy="${eyeY}" r="5" fill="${ink}"/>`;
+  } else if (l.eyes === 'halflid') {
+    eyes = `<ellipse cx="${lx}" cy="${eyeY + 2}" rx="9" ry="10" fill="#FFFFFF"/><ellipse cx="${rx}" cy="${eyeY + 2}" rx="9" ry="10" fill="#FFFFFF"/><path d="M${lx - 9} ${eyeY + 2} A9 10 0 0 0 ${lx + 9} ${eyeY + 2} Z" fill="${ink}"/><path d="M${rx - 9} ${eyeY + 2} A9 10 0 0 0 ${rx + 9} ${eyeY + 2} Z" fill="${ink}"/><path d="M${lx - 11} ${eyeY - 4} L${lx + 11} ${eyeY - 7}" stroke="${ink}" stroke-width="4" stroke-linecap="round"/><path d="M${rx - 11} ${eyeY - 7} L${rx + 11} ${eyeY - 4}" stroke="${ink}" stroke-width="4" stroke-linecap="round"/>`;
+  } else if (l.eyes === 'brows') {
+    eyes = `<ellipse cx="${lx}" cy="${eyeY + 3}" rx="6" ry="8" fill="${ink}"/><ellipse cx="${rx}" cy="${eyeY + 3}" rx="6" ry="8" fill="${ink}"/><path d="M${lx - 10} ${eyeY - 10} L${lx + 9} ${eyeY - 4}" stroke="${ink}" stroke-width="5" stroke-linecap="round"/><path d="M${rx + 10} ${eyeY - 10} L${rx - 9} ${eyeY - 4}" stroke="${ink}" stroke-width="5" stroke-linecap="round"/>`;
+  } else {
+    eyes = `<ellipse cx="${lx}" cy="${eyeY}" rx="6.5" ry="10" fill="${ink}"/><ellipse cx="${rx}" cy="${eyeY}" rx="6.5" ry="10" fill="${ink}"/><circle cx="${lx + 2.2}" cy="${eyeY - 3.5}" r="2.4" fill="#FFFFFF"/><circle cx="${rx + 2.2}" cy="${eyeY - 3.5}" r="2.4" fill="#FFFFFF"/>`;
+  }
+  let mouth = '';
+  if (l.mouth === 'open') {
+    mouth = `<path d="M40 60 Q50 78 60 60 Q50 66 40 60 Z" fill="${ink}"/><ellipse cx="50" cy="67" rx="5" ry="3" fill="#FF8FA3"/>`;
+  } else if (l.mouth === 'cat') {
+    mouth = `<path d="M50 60 Q44 68 37 62 M50 60 Q56 68 63 62" fill="none" stroke="${ink}" stroke-width="4.5" stroke-linecap="round"/>`;
+  } else if (l.mouth === 'o') {
+    mouth = `<ellipse cx="50" cy="63" rx="6" ry="8" fill="${ink}"/>`;
+  } else if (l.mouth === 'flat') {
+    mouth = `<path d="M42 64 H58" stroke="${ink}" stroke-width="5" stroke-linecap="round"/>`;
+  } else {
+    mouth = `<path d="M39 59 Q50 72 61 59" fill="none" stroke="${ink}" stroke-width="5.5" stroke-linecap="round"/>`;
+  }
+  const cheeks = l.cheeks
+    ? `<ellipse cx="20" cy="58" rx="9" ry="5.5" fill="${cheek}" opacity="0.75"/><ellipse cx="80" cy="58" rx="9" ry="5.5" fill="${cheek}" opacity="0.75"/>` : '';
+  return `<g transform="scale(${n(l.w / 100)} ${n(l.h / 100)})">${cheeks}${eyes}${mouth}</g>`;
+}
+
+export function serializeLayer(l: Layer, defs: string[], prefix = ''): string {
+  if (!l.visible) return '';
+  const gid = `${prefix}g-${l.id}`;
+  const paint = l.fillType === 'gradient' ? `url(#${gid})` : l.c1;
+  if (l.fillType === 'gradient') defs.push(gradientDef(gid, l.c1, l.c2, l.angle));
+  const stroke = l.strokeWidth > 0 ? ` stroke="${l.strokeColor}" stroke-width="${n(l.strokeWidth)}" stroke-linejoin="round"` : '';
+  const cx = l.x + l.w / 2, cy = l.y + l.h / 2;
+  const transform = `translate(${n(cx)} ${n(cy)}) rotate(${n(l.rotation)}) scale(${l.flipX ? -1 : 1} 1) translate(${n(-l.w / 2)} ${n(-l.h / 2)})`;
+  let filter = '';
+  if (l.shadowBlur > 0 || l.shadowY !== 0) {
+    const fid = `${prefix}s-${l.id}`;
+    defs.push(`<filter id="${fid}" x="-40%" y="-40%" width="180%" height="180%"><feDropShadow dx="0" dy="${n(l.shadowY)}" stdDeviation="${n(l.shadowBlur / 2)}" flood-color="${l.shadowColor}" flood-opacity="${n(l.shadowOpacity)}"/></filter>`);
+    filter = ` filter="url(#${fid})"`;
+  }
+  let body = '';
+  let clipShape = '';
+  switch (l.type) {
+    case 'rect':
+      body = `<rect x="0" y="0" width="${n(l.w)}" height="${n(l.h)}" rx="${n(Math.min(l.radius, l.w / 2, l.h / 2))}" fill="${paint}"${stroke}/>`;
+      clipShape = body; break;
+    case 'pill':
+      body = `<rect x="0" y="0" width="${n(l.w)}" height="${n(l.h)}" rx="${n(l.h / 2)}" fill="${paint}"${stroke}/>`;
+      clipShape = body; break;
+    case 'circle':
+      body = `<ellipse cx="${n(l.w / 2)}" cy="${n(l.h / 2)}" rx="${n(l.w / 2)}" ry="${n(l.h / 2)}" fill="${paint}"${stroke}/>`;
+      clipShape = body; break;
+    case 'ring': {
+      const t = Math.max(8, Math.min(l.radius, Math.min(l.w, l.h) / 2 - 4));
+      body = `<ellipse cx="${n(l.w / 2)}" cy="${n(l.h / 2)}" rx="${n(l.w / 2 - t / 2)}" ry="${n(l.h / 2 - t / 2)}" fill="none" stroke="${paint}" stroke-width="${n(t)}"/>`;
+      break;
+    }
+    case 'glyph': {
+      const g = glyphById(l.glyphId ?? 'sparkles');
+      const sw = Math.max(0.8, Math.min(4.5, (l.strokeWidth || 46) * 24 / Math.max(l.w, 1)));
+      const attrs = g.fill
+        ? `fill="${paint}"`
+        : `fill="none" stroke="${paint}" stroke-width="${n(sw)}" stroke-linecap="round" stroke-linejoin="round"`;
+      body = `<g transform="scale(${n(l.w / 24)} ${n(l.h / 24)})"><path d="${g.d}" ${attrs}/></g>`;
+      break;
+    }
+    case 'text':
+      body = `<text x="${n(l.w / 2)}" y="${n(l.h / 2)}" text-anchor="middle" dominant-baseline="central" font-family="${esc(fontFamilyOf(l.fontFamily))}" font-size="${n(l.fontSize ?? 320)}" font-weight="${l.fontWeight ?? 800}" letter-spacing="${n(l.letterSpacing ?? 0)}" fill="${paint}"${stroke}>${esc(l.text ?? '')}</text>`;
+      break;
+    case 'mascot':
+      body = mascotSvg(l); break;
+    case 'element': {
+      const inner = renderElement(l.elementId ?? 'spark', paint, l.strokeColor, l.c2);
+      const sw = l.strokeWidth > 0 ? ` stroke="${l.strokeColor}" stroke-width="${n(l.strokeWidth * 100 / Math.max(l.w, 1))}"` : '';
+      body = `<g transform="scale(${n(l.w / 100)} ${n(l.h / 100)})"${sw}>${inner}</g>`;
+      break;
+    }
+    case 'svg':
+      body = `<g transform="scale(${n(l.w / 1024)} ${n(l.h / 1024)})">${l.svgInner ?? ''}</g>`; break;
+    default: {
+      const d = UNIT_PATHS[l.type] ?? UNIT_PATHS.blob!;
+      body = `<path d="${d}" transform="scale(${n(l.w / 100)} ${n(l.h / 100)})" fill="${paint}"${stroke} vector-effect="non-scaling-stroke"/>`;
+      clipShape = `<path d="${d}" transform="scale(${n(l.w / 100)} ${n(l.h / 100)})"/>`;
+    }
+  }
+  let gloss = '';
+  if (l.gloss > 0 && l.type !== 'mascot' && l.type !== 'svg') {
+    const cid = `${prefix}c-${l.id}`;
+    const clip = clipShape || `<rect x="0" y="0" width="${n(l.w)}" height="${n(l.h)}" rx="${n(Math.min(l.w, l.h) * 0.24)}"/>`;
+    defs.push(`<clipPath id="${cid}">${clip}</clipPath>`);
+    gloss = `<g clip-path="url(#${cid})"><ellipse cx="${n(l.w * 0.36)}" cy="${n(l.h * 0.1)}" rx="${n(l.w * 0.55)}" ry="${n(l.h * 0.3)}" fill="#FFFFFF" opacity="${n(l.gloss * 0.5)}" transform="rotate(-16 ${n(l.w * 0.36)} ${n(l.h * 0.1)})"/><rect x="0" y="0" width="${n(l.w)}" height="${n(l.h * 0.5)}" fill="#FFFFFF" opacity="${n(l.gloss * 0.14)}"/></g>`;
+  }
+  let inner = `${body}${gloss}`;
+  if (l.stickerWidth > 0) {
+    const fid = `${prefix}st-${l.id}`;
+    defs.push(`<filter id="${fid}" x="-30%" y="-30%" width="160%" height="160%"><feMorphology in="SourceAlpha" operator="dilate" radius="${n(l.stickerWidth)}" result="dilated"/><feFlood flood-color="${l.stickerColor}" result="flood"/><feComposite in="flood" in2="dilated" operator="in" result="outline"/><feMerge><feMergeNode in="outline"/><feMergeNode in="SourceGraphic"/></feMerge></filter>`);
+    inner = `<g filter="url(#${fid})">${inner}</g>`;
+  }
+  return `<g transform="${transform}" opacity="${n(l.opacity)}"${filter}>${inner}</g>`;
+}
+
+let serializeSeq = 0;
+export function serializeProject(p: Project, size = 1024): string {
+  const prefix = `u${serializeSeq++}-`;
+  const { w, h } = artboardOf(p);
+  const defs: string[] = [];
+  const bgPaint = p.bg.fillType === 'gradient' ? `url(#${prefix}bg-grad)` : p.bg.c1;
+  if (!p.bg.transparent && p.bg.fillType === 'gradient') defs.push(gradientDef(`${prefix}bg-grad`, p.bg.c1, p.bg.c2, p.bg.angle));
+  const layerDefs: string[] = [];
+  const body = p.layers.map((l) => serializeLayer(l, layerDefs, prefix)).join('');
+  const r = p.mode === 'icon' ? Math.min(p.bg.radius, 512) : Math.min(p.bg.radius, Math.min(w, h) / 2);
+  const bgRect = p.bg.transparent ? '' : `<rect x="0" y="0" width="${w}" height="${h}" fill="${bgPaint}"/>`;
+  const outH = Math.round(size * h / w);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${outH}" viewBox="0 0 ${w} ${h}"><defs>${defs.join('')}${layerDefs.join('')}<clipPath id="${prefix}artboard-clip"><rect x="0" y="0" width="${w}" height="${h}" rx="${n(r)}"/></clipPath></defs><g clip-path="url(#${prefix}artboard-clip)">${bgRect}${body}</g></svg>`;
+}
+
+/* ---------------- 概念变体 ---------------- */
+
+export interface Variant { id: string; label: string; project: Project }
+
+/** 从当前图标生成 6 个概念变体：轮换配色 + 效果风格 + 背景（呼应 Concept App Icons 套装）。 */
+export function generateVariants(base: Project): Variant[] {
+  const combos: { label: string; palette: number; effect: string; bgMode: 'palette' | 'dark' | 'soft' }[] = [
+    { label: '原色 · 软 3D', palette: -1, effect: 'soft3d', bgMode: 'soft' },
+    { label: '天空蓝 · 玻璃', palette: 1, effect: 'glass', bgMode: 'palette' },
+    { label: '深海夜 · 霓虹', palette: 6, effect: 'neon', bgMode: 'dark' },
+    { label: '珊瑚橙 · 黏土', palette: 3, effect: 'clay', bgMode: 'soft' },
+    { label: '墨黑金 · 拟物', palette: 7, effect: 'skeuo', bgMode: 'dark' },
+    { label: '葡萄紫 · 扁平', palette: 4, effect: 'flat', bgMode: 'palette' },
+  ];
+  return combos.map((c, i) => {
+    const p = cloneProject(base);
+    const pal = c.palette >= 0 ? palettes[c.palette] : null;
+    const eff = effectStyles.find((e) => e.id === c.effect)!;
+    if (pal) {
+      if (c.bgMode === 'palette') p.bg = { ...p.bg, fillType: 'gradient', c1: pal.c1, c2: pal.c2 };
+      else if (c.bgMode === 'dark') p.bg = { ...p.bg, fillType: 'gradient', c1: pal.c2, c2: '#0E0F13' };
+      else p.bg = { ...p.bg, fillType: 'gradient', c1: pal.soft, c2: pal.c1 };
+    }
+    // 主体层 = 面积最大的可见非文字层，换主色；其余层套效果
+    const main = [...p.layers].filter((l) => l.visible && l.type !== 'text' && l.type !== 'mascot')
+      .sort((a, b) => b.w * b.h - a.w * a.h)[0];
+    p.layers = p.layers.map((l) => {
+      let next = { ...l, ...eff.apply(l) };
+      if (pal && main && l.id === main.id) next = { ...next, fillType: 'gradient', c1: pal.c1, c2: pal.c2 };
+      if (pal && l.type === 'text') next = { ...next, fillType: 'solid', c1: c.bgMode === 'palette' ? pal.ink : pal.c2 };
+      return next;
+    });
+    return { id: `v${i}`, label: c.label, project: p };
+  });
+}
+
+/* ---------------- ICO 打包（多尺寸 PNG 内嵌） ---------------- */
+
+export function buildIco(images: { size: number; png: Uint8Array }[]): Uint8Array {
+  const count = images.length;
+  const headerSize = 6 + count * 16;
+  const total = headerSize + images.reduce((s, i) => s + i.png.length, 0);
+  const out = new Uint8Array(total);
+  const dv = new DataView(out.buffer);
+  dv.setUint16(0, 0, true);
+  dv.setUint16(2, 1, true); // type: icon
+  dv.setUint16(4, count, true);
+  let offset = headerSize;
+  images.forEach((img, i) => {
+    const e = 6 + i * 16;
+    out[e] = img.size >= 256 ? 0 : img.size;
+    out[e + 1] = img.size >= 256 ? 0 : img.size;
+    out[e + 2] = 0; out[e + 3] = 0;
+    dv.setUint16(e + 4, 1, true); // planes
+    dv.setUint16(e + 6, 32, true); // bpp
+    dv.setUint32(e + 8, img.png.length, true);
+    dv.setUint32(e + 12, offset, true);
+    out.set(img.png, offset);
+    offset += img.png.length;
+  });
+  return out;
+}
+
+/** 简单 stored（无压缩）ZIP 写入器，用于 Tauri 图标集导出。 */
+export function buildZip(files: { name: string; data: Uint8Array }[]): Uint8Array {
+  const crcTable = (() => {
+    const t = new Uint32Array(256);
+    for (let i = 0; i < 256; i++) {
+      let c = i;
+      for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+      t[i] = c >>> 0;
+    }
+    return t;
+  })();
+  const crc32 = (data: Uint8Array) => {
+    let c = 0xffffffff;
+    for (const b of data) c = crcTable[(c ^ b) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  };
+  const enc = new TextEncoder();
+  const chunks: Uint8Array[] = [];
+  const central: Uint8Array[] = [];
+  let offset = 0;
+  for (const f of files) {
+    const name = enc.encode(f.name);
+    const crc = crc32(f.data);
+    const local = new DataView(new ArrayBuffer(30));
+    local.setUint32(0, 0x04034b50, true);
+    local.setUint16(4, 20, true);
+    local.setUint16(8, 0, true); // stored
+    local.setUint32(14, crc, true);
+    local.setUint32(18, f.data.length, true);
+    local.setUint32(22, f.data.length, true);
+    local.setUint16(26, name.length, true);
+    chunks.push(new Uint8Array(local.buffer), name, f.data);
+    const cen = new DataView(new ArrayBuffer(46));
+    cen.setUint32(0, 0x02014b50, true);
+    cen.setUint16(4, 20, true); cen.setUint16(6, 20, true);
+    cen.setUint32(16, crc, true);
+    cen.setUint32(20, f.data.length, true);
+    cen.setUint32(24, f.data.length, true);
+    cen.setUint16(28, name.length, true);
+    cen.setUint32(42, offset, true);
+    central.push(new Uint8Array(cen.buffer), name);
+    offset += 30 + name.length + f.data.length;
+  }
+  const centralSize = central.reduce((s, c) => s + c.length, 0);
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true);
+  end.setUint16(8, files.length, true);
+  end.setUint16(10, files.length, true);
+  end.setUint32(12, centralSize, true);
+  end.setUint32(16, offset, true);
+  const all = [...chunks, ...central, new Uint8Array(end.buffer)];
+  const out = new Uint8Array(all.reduce((s, c) => s + c.length, 0));
+  let pos = 0;
+  for (const c of all) { out.set(c, pos); pos += c.length; }
+  return out;
+}
+
+/* ---------------- 外观变体 Default/Dark/Clear/Tinted ---------------- */
+export type Appearance = 'default' | 'dark' | 'clear' | 'tinted';
+
+export function hexLuminance(hex: string): number {
+  const m = /^#([0-9a-fA-F]{6})$/.exec(hex.trim());
+  if (!m) return 0.5;
+  const v = parseInt(m[1], 16);
+  const [r, g, b] = [(v >> 16) & 255, (v >> 8) & 255, v & 255].map((c) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+export function contrastRatio(a: string, b: string): number {
+  const [l1, l2] = [hexLuminance(a), hexLuminance(b)].sort((x, y) => y - x);
+  return (l1 + 0.05) / (l2 + 0.05);
+}
+
+/** 核心形状不变，只变换外观（呼应 iOS Default/Dark/Clear/Tinted）。 */
+export function transformAppearance(base: Project, mode: Appearance, tint = '#3B82F6'): Project {
+  const p = cloneProject(base);
+  if (mode === 'default') return p;
+  if (mode === 'dark') {
+    p.bg = { ...p.bg, transparent: false, fillType: 'gradient', c1: '#23242C', c2: '#101116' };
+    p.layers = p.layers.map((l) => {
+      const next = { ...l };
+      if (hexLuminance(l.c1) < 0.06 && l.type !== 'mascot') next.c1 = '#F4F4F5';
+      if (hexLuminance(l.c2) < 0.06 && l.fillType === 'gradient') next.c2 = '#D4D4D8';
+      if (hexLuminance(l.strokeColor) < 0.06 && l.type === 'mascot') next.strokeColor = '#F4F4F5';
+      return next;
+    });
+  } else if (mode === 'clear') {
+    // Clear 为系统级玻璃外观：底板透明、前景半透+rim light；Default 底不能是半透玻璃
+    p.bg = { ...p.bg, transparent: true };
+    p.layers = p.layers.map((l) => ({
+      ...l, opacity: Math.min(l.opacity, 0.82), gloss: Math.max(l.gloss, 0.55),
+      strokeColor: '#FFFFFF', strokeWidth: Math.max(l.strokeWidth, 4),
+    }));
+  } else if (mode === 'tinted') {
+    p.bg = { ...p.bg, transparent: false, fillType: 'solid', c1: '#101116', c2: '#101116' };
+    p.layers = p.layers.map((l) => ({ ...l, fillType: 'solid' as const, c1: tint, c2: tint, strokeColor: tint }));
+  }
+  return p;
+}
+
+/* ---------------- 平台导出预设 ---------------- */
+/** iOS 满幅母版：1024 方形不透明、不烘焙圆角。 */
+export function iosFullBleed(base: Project): Project {
+  const p = cloneProject(base);
+  p.mode = 'icon';
+  p.bg = { ...p.bg, transparent: false, radius: 0 };
+  return p;
+}
+
+/** macOS 内收 Squircle：透明底 + 内收圆角板 + 轻影，内容等比内缩。 */
+export function macosInset(base: Project): Project {
+  const p = cloneProject(base);
+  const inset = 100, scale = (1024 - inset * 2) / 1024;
+  const plate = makeLayer('rect', {
+    name: 'macOS Squircle 板', x: inset, y: inset, w: 1024 - inset * 2, h: 1024 - inset * 2,
+    radius: 185, fillType: p.bg.fillType, c1: p.bg.c1, c2: p.bg.c2, angle: p.bg.angle,
+    shadowBlur: 36, shadowY: 18, shadowOpacity: 0.28, gloss: 0.22,
+  });
+  p.mode = 'icon';
+  p.bg = { ...p.bg, transparent: true, radius: 0 };
+  p.layers = [plate, ...p.layers.map((l) => ({
+    ...l, x: inset + l.x * scale, y: inset + l.y * scale, w: l.w * scale, h: l.h * scale,
+    fontSize: l.fontSize ? l.fontSize * scale : l.fontSize,
+  }))];
+  return p;
+}
+
+/** Android Adaptive 前景：透明底，内容缩进 66dp 安全区（108 画布）。 */
+export function androidForeground(base: Project): Project {
+  const p = cloneProject(base);
+  const scale = 66 / 108, off = (1024 - 1024 * scale) / 2;
+  p.mode = 'icon';
+  p.bg = { ...p.bg, transparent: true, radius: 0 };
+  p.layers = p.layers.map((l) => ({
+    ...l, x: off + l.x * scale, y: off + l.y * scale, w: l.w * scale, h: l.h * scale,
+    fontSize: l.fontSize ? l.fontSize * scale : l.fontSize,
+  }));
+  return p;
+}
+
+export function androidBackground(base: Project): Project {
+  const p = cloneProject(base);
+  p.mode = 'icon';
+  p.bg = { ...p.bg, transparent: false, radius: 0 };
+  p.layers = [];
+  return p;
+}
