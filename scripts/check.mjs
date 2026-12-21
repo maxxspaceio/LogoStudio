@@ -1,0 +1,155 @@
+/**
+ * Sanity check（Node 直接跑 TS 源码，Node ≥22 类型剥离）：
+ * 模板/元素/图标计数、SVG 序列化、ICO/ZIP 头、工程往返、自动生成确定性、
+ * 灵感库/规范库种子与 URL、验收检查、平台预设、展示 HTML、资产包清单。
+ */
+import assert from 'node:assert';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const {
+  serializeProject, buildIco, buildZip, validateProject, cloneProject,
+  generateVariants, transformAppearance, iosFullBleed, macosInset, androidForeground,
+} = await import('../src/model.ts');
+const { templates } = await import('../src/templates.ts');
+const { glyphs } = await import('../src/glyphs.ts');
+const { elements } = await import('../src/elements.ts');
+const { generateConcepts, replaceConcept, combineConcepts, buildImagePrompt } = await import('../src/generator.ts');
+const { inspirationSeeds, filterInspiration } = await import('../src/inspiration.ts');
+const { designSystems } = await import('../src/designSystems.ts');
+const { runChecks } = await import('../src/checks.ts');
+const { webManifest, iosContentsJson, choicesMd, IOS_ICON_SIZES } = await import('../src/exportPacks.ts');
+const { showcaseBgs, buildShowcaseHtml, recommendShowcase } = await import('../src/showcase.ts');
+
+let passed = 0;
+const ok = (cond, label) => { assert.ok(cond, label); passed++; console.log(`  ✓ ${label}`); };
+
+console.log('== 计数 ==');
+ok(templates.length >= 30, `模板 ${templates.length} ≥ 30`);
+const tplCats = {};
+for (const t of templates) tplCats[t.category] = (tplCats[t.category] ?? 0) + 1;
+console.log('  模板分类:', JSON.stringify(tplCats));
+ok(glyphs.length >= 48, `基础图标 glyph ${glyphs.length} ≥ 48`);
+ok(elements.length >= 80, `基础元素 ${elements.length} ≥ 80`);
+const elCats = {};
+for (const e of elements) elCats[e.category] = (elCats[e.category] ?? 0) + 1;
+console.log('  元素分类:', JSON.stringify(elCats));
+ok(inspirationSeeds.length >= 30, `灵感库种子 ${inspirationSeeds.length} ≥ 30`);
+ok(designSystems.length >= 18, `规范库种子 ${designSystems.length} ≥ 18`);
+ok(showcaseBgs.length === 12, '展示背景 12 种');
+
+console.log('== 模板与序列化 ==');
+for (const t of templates) {
+  assert.ok(t.project.layers.length >= 1, `${t.id} 有图层`);
+  for (const l of t.project.layers) {
+    assert.ok(Number.isFinite(l.x) && Number.isFinite(l.w) && l.w > 0, `${t.id}/${l.name} 几何合法`);
+  }
+  const svg = serializeProject(t.project);
+  assert.ok(svg.startsWith('<svg') && svg.includes('viewBox'), `${t.id} SVG 可序列化`);
+}
+ok(true, `全部 ${templates.length} 个模板图层合法且可序列化`);
+const logoTpl = templates.find((t) => t.id === 'letter-a');
+ok(logoTpl.project.bg.transparent === true, 'Logo 模板透明背景');
+ok(!serializeProject(logoTpl.project).includes('<rect x="0" y="0" width="1024" height="1024" fill='),
+  '透明背景 SVG 无背景矩形');
+const horiz = templates.find((t) => t.project.mode === 'horizontal');
+ok(serializeProject(horiz.project).includes('viewBox="0 0 1600 600"'), '横版画板 1600×600');
+const character = templates.filter((t) => t.category === '物件角色');
+ok(character.length >= 3, `物件角色模板 ${character.length} ≥ 3`);
+ok(character.every((t) => t.project.layers.some((l) => l.stickerWidth > 0)), '物件角色带贴纸描边');
+ok(serializeProject(character[0].project).includes('feMorphology'), '贴纸描边序列化为 feMorphology 滤镜');
+
+console.log('== 工程往返 / 变体 / 外观 ==');
+const roundTrip = validateProject(JSON.parse(JSON.stringify(templates[0].project)));
+ok(roundTrip && roundTrip.layers.length === templates[0].project.layers.length, '工程 JSON 往返');
+const variants = generateVariants(templates[0].project);
+ok(variants.length === 6, '概念变体 6 个');
+for (const mode of ['dark', 'clear', 'tinted']) {
+  const p = transformAppearance(templates[0].project, mode);
+  assert.ok(serializeProject(p).startsWith('<svg'), `${mode} 外观可序列化`);
+}
+ok(transformAppearance(templates[0].project, 'clear').bg.transparent === true, 'Clear 外观底板透明');
+
+console.log('== 平台预设 ==');
+const ios = iosFullBleed(templates[0].project);
+ok(ios.bg.radius === 0 && !ios.bg.transparent, 'iOS 满幅母版直角不透明');
+const mac = macosInset(templates[0].project);
+ok(mac.bg.transparent === true && mac.layers[0].name.includes('Squircle'), 'macOS 内收 Squircle + 透明底');
+const android = androidForeground(templates[0].project);
+const maxRight = Math.max(...android.layers.map((l) => l.x + l.w));
+ok(maxRight <= 1024 * (1 - (1 - 66 / 108) / 2) + 2, `Android 前景在 66dp 安全区内（右缘 ${Math.round(maxRight)}）`);
+
+console.log('== ICO / ZIP ==');
+const fakePng = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4]);
+const ico = buildIco([{ size: 256, png: fakePng }, { size: 32, png: fakePng }, { size: 16, png: fakePng }]);
+ok(ico[0] === 0 && ico[2] === 1 && ico[4] === 3, 'ICO 头：reserved=0 type=1 count=3');
+ok(ico[6] === 0 && ico[6 + 16] === 32, 'ICO 256 记为 0、32 记为 32');
+const zip = buildZip([
+  { name: 'a.txt', data: new TextEncoder().encode('hello') },
+  { name: 'dir/b.json', data: new TextEncoder().encode('{}') },
+]);
+ok(zip[0] === 0x50 && zip[1] === 0x4b, 'ZIP 魔数 PK');
+const dir = mkdtempSync(join(tmpdir(), 'iconstudio-check-'));
+const zipPath = join(dir, 'test.zip');
+writeFileSync(zipPath, zip);
+const listing = execFileSync('unzip', ['-l', zipPath], { encoding: 'utf8' });
+ok(listing.includes('a.txt') && listing.includes('dir/b.json'), 'unzip -l 可列出 ZIP 内容');
+
+console.log('== 自动生成 ==');
+const input1 = { name: '面小馆', industry: '餐饮', concepts: ['温暖'], styles: ['吉祥物'], primary: '#EA580C', mode: 'logo', seed: 7 };
+const c1 = generateConcepts(input1, 12);
+ok(c1.length >= 12, `中文名+餐饮生成 ${c1.length} 个候选`);
+ok(c1.every((c) => c.project.layers.length >= 2 && c.rationale.length > 8), '候选均有图层与设计理念');
+ok(c1[0].id === 'option-01' && c1[11].id === 'option-12', '候选编号 option-01…12');
+const combos = new Set(c1.map((c) => `${c.label}|${c.project.bg.c1}`));
+ok(combos.size >= 8, `候选组合多样性 ${combos.size} 种`);
+const c1Again = generateConcepts(input1, 12);
+const strip = (cs) => JSON.stringify(cs.map((c) => ({ label: c.label, layers: c.project.layers.map(({ id: _id, ...rest }) => rest) })));
+ok(strip(c1) === strip(c1Again), '同种子生成可复现（确定性）');
+const c2 = generateConcepts({ name: 'Cortex', industry: 'tech AI', concepts: ['连接', '专业'], styles: ['几何'], primary: '#2563EB', mode: 'icon', seed: 3 }, 12);
+ok(c2.length === 12 && c2.every((c) => serializeProject(c.project).startsWith('<svg')), '英文名+tech 生成 12 个可序列化候选');
+const replaced = replaceConcept(input1, 0, 42);
+ok(replaced.id === 'option-01' && replaced.project.layers.length >= 2, '换一个只替换单个槽位');
+const combined = combineConcepts(c1[0], c1[1]);
+ok(combined.rationale.includes('组合'), '组合配色生成新候选');
+const prompt = buildImagePrompt({ brand: 'Lumo', func: 'AI icon tool', style: 'soft clay 3D', platform: 'ios', primary: '#2563EB' });
+ok(prompt.includes('full-bleed') && prompt.includes('No text') && prompt.includes('Stage 1'), 'AI 提示词含分阶段与负面约束');
+
+console.log('== 灵感库 / 规范库 ==');
+for (const s of inspirationSeeds) assert.ok(/^https:\/\//.test(s.url), `${s.id} URL 合法`);
+ok(true, '灵感库种子 URL 全部为 https');
+for (const s of designSystems) assert.ok(/^https:\/\//.test(s.url), `${s.id} URL 合法`);
+ok(true, '规范库种子 URL 全部为 https');
+ok(filterInspiration(inspirationSeeds, '吉祥物', '全部').length >= 3, '灵感库按标签/关键词过滤');
+ok(designSystems.filter((s) => s.preset).length >= 8, `可应用规范预设 ${designSystems.filter((s) => s.preset).length} ≥ 8`);
+const ant = designSystems.find((s) => s.id === 'ant-design');
+ok(ant.preset.gridStep === 128 && ant.preset.strokeWidth === 72, 'Ant Design 预设：网格 128 / 描边 72');
+const androidSpec = designSystems.find((s) => s.id === 'android-adaptive');
+ok(Math.abs(androidSpec.preset.safeInset - (1 - 66 / 108) / 2) < 1e-9, 'Android 预设安全区 = 66/108');
+
+console.log('== 验收检查 ==');
+const bleedingProject = cloneProject(templates[0].project);
+bleedingProject.layers[0].x = -40;
+const bleedCheck = runChecks(bleedingProject).find((c) => c.id === 'bleed');
+ok(bleedCheck.status === 'warn', '破边检测能报警告');
+const shellCheck = runChecks(templates[0].project).find((c) => c.id === 'shell');
+ok(shellCheck.status === 'warn', 'iOS 模式烘焙圆角被检出');
+ok(runChecks(ios).find((c) => c.id === 'shell').status === 'pass', '满幅母版圆角检查通过');
+ok(runChecks(templates[0].project).some((c) => c.id === 'principles'), '设计原则检查存在');
+
+console.log('== 资产包清单 / 展示 ==');
+const manifest = JSON.parse(webManifest('Lumo'));
+ok(manifest.icons.length === 3 && manifest.icons[0].sizes === '192x192', 'site.webmanifest 图标条目');
+const contents = JSON.parse(iosContentsJson());
+ok(contents.images.length === IOS_ICON_SIZES.length &&
+  contents.images.every((i) => i.filename === `icon-${Math.round(parseFloat(i.size) * parseInt(i.scale))}.png`),
+  'iOS Contents.json 条目与文件名对应');
+const md = choicesMd({ ...templates[0].project, selectedOption: 'option-05' }, runChecks(templates[0].project), { prompt: 'test prompt' });
+ok(md.includes('option-05') && md.includes('验收检查') && md.includes('test prompt'), 'choices.md 含选中项/检查/提示词');
+const html = buildShowcaseHtml(serializeProject(templates[0].project), 'Lumo');
+ok(html.includes('<canvas') && html.includes('prefers-reduced-motion') && html.includes('<svg'), '交互展示 HTML 含动态背景与内嵌 SVG');
+ok(recommendShowcase('科技 AI').length === 4, '展示背景推荐 4 种');
+
+console.log(`\n全部通过：${passed} 项断言`);
