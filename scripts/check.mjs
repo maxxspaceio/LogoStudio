@@ -19,7 +19,8 @@ const { elements } = await import('../src/elements.ts');
 const { generateConcepts, replaceConcept, combineConcepts, buildImagePrompt } = await import('../src/generator.ts');
 const { inspirationSeeds, filterInspiration } = await import('../src/inspiration.ts');
 const { designSystems } = await import('../src/designSystems.ts');
-const { runChecks } = await import('../src/checks.ts');
+const { runChecks, semanticColors } = await import('../src/checks.ts');
+const { ipDirections, generateIpConcepts, buildIpPrompt, IP_SPECIES } = await import('../src/ipMascot.ts');
 const { webManifest, iosContentsJson, choicesMd, IOS_ICON_SIZES } = await import('../src/exportPacks.ts');
 const { showcaseBgs, buildShowcaseHtml, recommendShowcase } = await import('../src/showcase.ts');
 
@@ -116,6 +117,42 @@ const combined = combineConcepts(c1[0], c1[1]);
 ok(combined.rationale.includes('组合'), '组合配色生成新候选');
 const prompt = buildImagePrompt({ brand: 'Lumo', func: 'AI icon tool', style: 'soft clay 3D', platform: 'ios', primary: '#2563EB' });
 ok(prompt.includes('full-bleed') && prompt.includes('No text') && prompt.includes('Stage 1'), 'AI 提示词含分阶段与负面约束');
+
+console.log('== IP 吉祥物 ==');
+const ipInput = { speciesId: 'cat', promise: '陪伴感', bgHex: '#A8C8DC', seed: 5 };
+const dirs = ipDirections(ipInput);
+ok(dirs.length === 3 && dirs.map((d) => d.id).join('') === 'ABC', 'IP 先出 3 个方向 A/B/C');
+const ipConcepts = generateIpConcepts(ipInput);
+ok(ipConcepts.length === 6 && ipConcepts.map((c) => c.id).join(',') === 'A1,A2,B1,B2,C1,C2',
+  'IP 6 候选按方向分组 A1/A2/B1/B2/C1/C2');
+ok(generateIpConcepts(ipInput, ['B']).length === 2, '只选 B 方向生成 2 个');
+ok(ipConcepts.every((c) => semanticColors(c.project).length === 3),
+  `IP 候选恰好三色（${semanticColors(ipConcepts[0].project).join(' / ')}）`);
+const ipMain = ipConcepts.map((c) => [...c.project.layers].sort((a, b) => b.w * b.h - a.w * a.h)[0]);
+ok(ipMain.every((l) => l.w / 1024 >= 0.85 && l.x < 0 && l.y + l.h > 1024),
+  'IP 主体左下探入、宽度占画布 ≥85% 且被左/下边缘裁切');
+ok(ipConcepts.every((c) => c.project.layers.length >= 4 && c.project.layers.length <= 8),
+  'IP 图层数 4–8（大形状）');
+const twoColor = generateIpConcepts({ ...ipInput, twoColor: true });
+ok(twoColor.every((c) => semanticColors(c.project).length === 2), 'IP 双色模式恰好两色（脸部负空间）');
+for (const sp of IP_SPECIES) {
+  const cs = generateIpConcepts({ speciesId: sp.id, customLabel: '咖啡杯', bgHex: '#E0CDB2', seed: 2 });
+  assert.ok(cs.every((c) => semanticColors(c.project).length === 3), `${sp.id} 三色`);
+  assert.ok(cs.every((c) => serializeProject(c.project).startsWith('<svg')), `${sp.id} 可序列化`);
+}
+ok(true, `全部 ${IP_SPECIES.length} 个物种三色且可序列化`);
+const ipTemplates = templates.filter((t) => t.category === 'IP 吉祥物');
+ok(ipTemplates.length >= 6 && ipTemplates.every((t) => semanticColors(t.project).length === 3),
+  `IP 模板 ${ipTemplates.length} ≥ 6 且三色`);
+const ipPrompt = buildIpPrompt(ipInput, dirs[0]);
+ok(!/\b(logo|brand|icon|app)\b/i.test(ipPrompt), 'IP 提示词不含 logo/brand/icon/app 词');
+ok(ipPrompt.includes('lower-left') && ipPrompt.includes('muted sky blue') && ipPrompt.includes('No text'),
+  'IP 提示词含左下探入/命名背景色/负面约束');
+const ipChecks = runChecks(ipConcepts[0].project);
+ok(ipChecks.find((c) => c.id === 'ip-colors')?.status === 'pass'
+  && ipChecks.find((c) => c.id === 'ip-silhouette')?.status === 'pass'
+  && ipChecks.find((c) => c.id === 'bleed')?.status === 'pass',
+  'IP 验收：三色/大轮廓通过，有意出血不误报');
 
 console.log('== 灵感库 / 规范库 ==');
 for (const s of inspirationSeeds) assert.ok(/^https:\/\//.test(s.url), `${s.id} URL 合法`);
