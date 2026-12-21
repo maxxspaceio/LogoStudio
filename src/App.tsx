@@ -460,7 +460,7 @@ export default function App() {
           <span className="brand-mark" aria-hidden>
             <svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 2 C13.4 8.6 15.4 10.6 22 12 C15.4 13.4 13.4 15.4 12 22 C10.6 15.4 8.6 13.4 2 12 C8.6 10.6 10.6 8.6 12 2 Z" fill="#D92D20" /></svg>
           </span>
-          <div><strong>LogoStudio</strong><small>v0.2.1</small></div>
+          <div><strong>LogoStudio</strong><small>v0.2.2</small></div>
         </div>
         <input className="project-name" value={project.name} aria-label="工程名"
           onChange={(e) => mutate((p) => { p.name = e.target.value; }, 'rename-project')} />
@@ -473,6 +473,7 @@ export default function App() {
           <button className="btn icon" title="撤销 Ctrl+Z" disabled={hist.past === 0} onClick={undo}>↩</button>
           <button className="btn icon" title="重做 Ctrl+Shift+Z" disabled={hist.future === 0} onClick={redo}>↪</button>
         </div>
+        <span className="size-label">{dims.w}×{dims.h}pt</span>
         <div className="tool-group">
           <button className="btn icon" title="缩小" onClick={() => setZoom((z) => Math.max(0.3, z - 0.1))}>−</button>
           <span className="zoom-label">{Math.round(zoom * 100)}%</span>
@@ -486,17 +487,17 @@ export default function App() {
             onClick={() => setGridMode(gridMode === '8x8' ? 'off' : '8x8')}>8×8</button>
           <button className={`btn toggle${showSafe ? ' on' : ''}`} title="安全区" onClick={() => setShowSafe((v) => !v)}>安全区</button>
         </div>
-        <div className="seg compact" title="外观变体预览">
+        <div className="seg compact appearance-seg" title="外观变体预览">
           {([['default', 'Default'], ['dark', 'Dark'], ['clear', 'Clear'], ['tinted', 'Tinted']] as [Appearance, string][]).map(([id, label]) => (
             <button key={id} className={appearance === id ? 'on' : ''} onClick={() => setAppearance(id)}>{label}</button>
           ))}
         </div>
         <div className="spacer" />
         {msg && <span className="toast">{msg}</span>}
-        <button className="btn" onClick={() => fileRef.current?.click()}>打开工程</button>
+        <button className="btn" onClick={() => fileRef.current?.click()}>打开</button>
         <input ref={fileRef} type="file" accept=".json,application/json" hidden
           onChange={(e) => { const f = e.target.files?.[0]; if (f) void openProjectFile(f); e.target.value = ''; }} />
-        <button className="btn" onClick={saveProjectFile}>保存工程</button>
+        <button className="btn" onClick={saveProjectFile}>保存</button>
         <div className="export-wrap">
           <button className="btn primary" onClick={() => setExportOpen((v) => !v)}>导出 ▾</button>
           {exportOpen && (
@@ -698,11 +699,15 @@ export default function App() {
             </div>
           </div>
           <div className="preview-strip">
+            <div className="platform-badges">
+              <span className="platform-badge">{ARTBOARDS[project.mode].label}</span>
+              <span className="platform-badge">{dims.w}×{dims.h}{project.bg.transparent ? ' · 透明' : ''}</span>
+            </div>
             <span className="preview-label">小尺寸检查</span>
             {[180, 120, 64, 32].map((s) => (
               <figure key={s} className="preview-item">
                 <span className="preview-chip light">
-                  <span className="masked" style={{ width: Math.min(s, 72), height: Math.min(s, 72) }}
+                  <span className="masked" style={{ width: Math.min(s, 44), height: Math.min(s, 44) }}
                     dangerouslySetInnerHTML={{ __html: svg }} />
                 </span>
                 <figcaption>{s}px</figcaption>
@@ -710,19 +715,28 @@ export default function App() {
             ))}
             <figure className="preview-item">
               <span className="preview-chip dark">
-                <span className="masked" style={{ width: 64, height: 64 }} dangerouslySetInnerHTML={{ __html: svg }} />
+                <span className="masked" style={{ width: 44, height: 44 }} dangerouslySetInnerHTML={{ __html: svg }} />
               </span>
               <figcaption>深色底 64</figcaption>
             </figure>
             <figure className="preview-item">
               <span className="preview-chip light">
-                <span className="mask-circle" style={{ width: 64, height: 64 }} dangerouslySetInnerHTML={{ __html: svg }} />
+                <span className="mask-circle" style={{ width: 44, height: 44 }} dangerouslySetInnerHTML={{ __html: svg }} />
               </span>
               <figcaption>圆形遮罩</figcaption>
             </figure>
             {tinySelected
               ? <span className="warn">选中图层小于 64px，32px 下细节可能丢失</span>
-              : <span className="preview-note">{ARTBOARDS[project.mode].label} {dims.w}×{dims.h}{project.bg.transparent ? ' · 透明背景' : ''}{project.selectedOption ? ` · ${project.selectedOption}` : ''}</span>}
+              : <span className="preview-note">{project.selectedOption ? `已选 ${project.selectedOption}` : ''}</span>}
+            <div className="appearance-thumbs" title="外观变体">
+              {([['default', 'Default'], ['dark', 'Dark'], ['clear', 'Clear'], ['tinted', 'Tinted']] as [Appearance, string][]).map(([id, label]) => (
+                <button key={id} className={`appearance-thumb${appearance === id ? ' on' : ''}`}
+                  onClick={() => setAppearance(id)} title={`${label} 外观`}>
+                  <span className="masked" dangerouslySetInnerHTML={{ __html: serializeProject(transformAppearance(project, id), 96) }} />
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
         </main>
 

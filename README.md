@@ -1,8 +1,8 @@
-# LogoStudio v0.2.1
+# LogoStudio v0.2.2
 
 桌面端 Logo / App 图标设计工具（Tauri 2 + React 19 + TypeScript）。
 主色绯红 #D92D20；设计系统见根目录 DESIGN.md（Maxx 设计标准 v1.0）。
-设计语言参考 Lumno/Kubai：暖纸 + 炭黑、拟物软按钮、液态玻璃 rim light、同心圆角。
+界面参考 Apple Icon Composer：中性灰面板 + 深灰画布、扁平控件、蓝色选中行，作品是唯一彩色（v0.2.2 按 Maxx 反馈收敛，取代暖纸拟物风）。
 
 ## 功能
 - **编辑器**：1024 画布，App 图标 / Logo 标志（透明）/ 横版组合 1600×600 / 竖版组合四种画板；
