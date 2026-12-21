@@ -139,6 +139,27 @@ inspirationSeeds.push(
     note: '灰填充标记 + 黑构造圆/线/框 + 蓝图纸表头（设计师/品牌/日期）+ 右下成稿框。黄金比例构造多为后人反推，网格构造才是常用规范；构造图为比例说明，贴合靠手动对齐。手工设计「构造图」面板可生成。',
     palette: ['#8A8A8A', '#1A1A1A', '#F4F2ED'], effectId: 'flat', paletteIndex: 11,
   },
+  {
+    id: 'shineray-logo-tips', title: '尚略 · Logo 设计技巧', kind: 'library',
+    url: 'https://www.shinerayad.com/news_info.asp?id=3088',
+    tags: ['案例库', '方法', '技巧'],
+    note: '品牌设计公司的方法文章（链接外跳阅读）。同站教程归纳简约独特六法：正负空间、几何演绎、线条化、文字商标、多形态、去装饰——下方六张技巧卡逐条对应到本应用功能。',
+    palette: ['#1A1A1A', '#D92D20', '#F4F2ED'],
+  },
+  {
+    id: 'hk01-classic-logos', title: 'HK01 · 解構 Apple、Nike、LV 商標背後的故事', kind: 'library',
+    url: 'https://www.hk01.com/%E4%B8%80%E7%89%A9/430023/%E8%A7%A3%E6%A7%8Bapple-nike-lv%E5%95%86%E6%A8%99%E8%83%8C%E5%BE%8C%E7%9A%84%E6%95%85%E4%BA%8B-%E8%B2%8C%E4%BC%BC%E7%B0%A1%E5%96%AE%E5%8E%9F%E4%BE%86%E5%A4%A6%E6%9C%89%E6%B7%B1%E6%84%8F',
+    tags: ['案例库', '经典商标', '解构'],
+    note: '经典商标背后的设计理念与构造分析（链接外跳阅读）：看似简单的标记，弧度、缺口、交叠都有出处。配合构造图面板复盘比例关系。',
+    palette: ['#8A8A8A', '#1A1A1A', '#F4F2ED'],
+  },
+  { id: 'tech-negative-space', title: '技巧 · 正负空间', kind: 'style', url: 'https://www.shinerayad.com/news_info.asp?id=3053', tags: ['技巧卡', '负空间'], note: '用底色挖出第二层含义，一个形讲两件事。本应用：布尔差集挖负形（挖洞形放主体下层），验收看 16px 是否还读得出。', palette: ['#1A1A1A', '#F4F2ED', '#D92D20'], effectId: 'flat', paletteIndex: 11 },
+  { id: 'tech-geometry', title: '技巧 · 几何演绎', kind: 'style', url: 'https://www.shinerayad.com/news_info.asp?id=3053', tags: ['技巧卡', '几何'], note: '圆偏爱/能量/和谐，方偏稳重/信任，三角偏稳定/先锋；填充、透叠、立体都是演绎手段。本应用：基础形状+构造圆/黄金网格先立骨架，再决定填充与透叠。', palette: ['#2563EB', '#F59E0B', '#17181F'], effectId: 'flat', paletteIndex: 0 },
+  { id: 'tech-line', title: '技巧 · 线条化', kind: 'style', url: 'https://www.shinerayad.com/news_info.asp?id=3053', tags: ['技巧卡', '线条'], note: '直线偏理性秩序，曲线偏柔韧亲和；一根线的粗细与转折就是性格。本应用：钢笔贝塞尔拉线，描边转轮廓后做偏移与布尔，线宽统一靠圆角统一/偏移数值。', palette: ['#17181F', '#F4F2ED', '#65A30D'], effectId: 'flat', paletteIndex: 11 },
+  { id: 'tech-wordmark', title: '技巧 · 文字商标五法', kind: 'style', url: 'https://www.shinerayad.com/news_info.asp?id=3053', tags: ['技巧卡', '字标'], note: '替换、裁切、位置移动、变形、连接——只动一个字母，其余保持可读。本应用：字标组合预设+字距调整，改形前先文字转轮廓再用钢笔/布尔微调。', palette: ['#17181F', '#D92D20', '#FBF8F1'], effectId: 'flat', paletteIndex: 11 },
+  { id: 'tech-multiform', title: '技巧 · 多形态标志', kind: 'style', url: 'https://www.shinerayad.com/news_info.asp?id=3053', tags: ['技巧卡', '变体'], note: '同一核心形在不同场景换形态，识别点不变。本应用：标志变体（主/横/竖/图标/单色/反白）+展示 12 背景逐一验证。', palette: ['#7C5CFF', '#F4513C', '#F4F2ED'], effectId: 'flat', paletteIndex: 2 },
+  { id: 'tech-subtract', title: '技巧 · 抛去无用色彩和装饰', kind: 'style', url: 'https://www.shinerayad.com/news_info.asp?id=3053', tags: ['技巧卡', '极简'], note: '删到不能再删，剩下的才是标志。本应用：单色测试+16px 验收+交付清单，通不过就继续删。', palette: ['#1A1A1A', '#FFFFFF', '#8A8A8A'], effectId: 'flat', paletteIndex: 11 },
+  { id: 'tech-classic-deconstruct', title: '技巧 · 经典商标解构', kind: 'style', url: 'https://www.hk01.com/%E4%B8%80%E7%89%A9/430023/%E8%A7%A3%E6%A7%8Bapple-nike-lv%E5%95%86%E6%A8%99%E8%83%8C%E5%BE%8C%E7%9A%84%E6%95%85%E4%BA%8B-%E8%B2%8C%E4%BC%BC%E7%B0%A1%E5%96%AE%E5%8E%9F%E4%BE%86%E5%A4%A6%E6%9C%89%E6%B7%B1%E6%84%8F', tags: ['技巧卡', '经典商标', '解构'], note: 'Apple 的缺口让苹果在小尺寸仍可辨、Nike 勾带胜利女神羽翼与动势、LV 靠字母交叠成纹样。启示：一个记忆点 + 一个能讲的故事，其余全部让路。', palette: ['#8A8A8A', '#1A1A1A', '#F4F2ED'], effectId: 'flat', paletteIndex: 11 },
   { id: 'guizang-ai', title: 'guizang.ai', kind: 'library', url: 'https://guizang.ai', tags: ['案例库', '作者站'], note: '歸藏个人站与作品。', palette: ['#17181F', '#F5B544', '#FBF8F1'] },
 );
 
