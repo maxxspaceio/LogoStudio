@@ -1,8 +1,16 @@
-# 解构坊 LogoStudio v0.4.1
+# 解构坊 LogoStudio v0.5.0
 
 桌面端 Logo / App 图标设计工具（Tauri 2 + React 19 + TypeScript）。
-主色绯红 #D92D20；设计系统见根目录 DESIGN.md（Maxx 设计标准 v1.0）。
-界面参考 Apple Icon Composer：中性灰面板 + 深灰画布、扁平控件、蓝色选中行，作品是唯一彩色（v0.2.2 按 Maxx 反馈收敛，取代暖纸拟物风）。
+品牌绯红 #D92D20；设计系统见根目录 DESIGN.md（Maxx 设计标准 v1.0）。
+界面为 Obsidian Studio（v0.5.0 按 Maxx 的 Stitch 设计稿 docs/stitch_ui/ 实施）：
+暖黑曜石深色浮动面板（画布井 #0F0E0D / 面板 #1C1B1A / 控件 #2B2A29）、
+朱红 #EF6551 激活态、琥珀 #FFB95F AI/构造强调、Manrope+Geist+Geist Mono 本地打包。
+
+## v0.5.0 Obsidian Studio（Stitch 稿）
+- 按 docs/stitch_ui/ 设计系统与三屏稿重刷界面：深色浮动面板/工具轨/预览坞、
+  顶栏两行（品牌+模块切换居中+文件 / 画板模式+撤销+缩放+视图）、朱红选中与主操作、
+  琥珀 AI/构造标记、字体本地打包（OFL latin 子集）。功能零增减，深色单主题
+  （Stitch light token 已记录，浅色切换延后）。
 
 ## 三大模块（v0.3.0）
 - **手工设计（默认）**：Figma/Illustrator 式画布与工具轨（选择/钢笔/形状/文字/抓手）、

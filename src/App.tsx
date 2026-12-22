@@ -1844,15 +1844,71 @@ export default function App() {
   return (
     <div className="app">
       <header className="toolbar">
+        <div className="toolbar-row">
         <div className="brand">
           <span className="brand-mark" aria-hidden>
-            <svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 2 C13.4 8.6 15.4 10.6 22 12 C15.4 13.4 13.4 15.4 12 22 C10.6 15.4 8.6 13.4 2 12 C8.6 10.6 10.6 8.6 12 2 Z" fill="#D92D20" /></svg>
+            <svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 2 C13.4 8.6 15.4 10.6 22 12 C15.4 13.4 13.4 15.4 12 22 C10.6 15.4 8.6 13.4 2 12 C8.6 10.6 10.6 8.6 12 2 Z" fill="#450100" /></svg>
           </span>
-          <div><strong>解构坊 LogoStudio</strong><small>v0.4.1</small></div>
+          <div><strong>解构坊 LogoStudio</strong><small>v0.5.0</small></div>
         </div>
         {dirtyTick && <span className="dirty-dot" title="有未导出保存的修改（自动保存已生效）" aria-label="未保存修改" />}
         <input className="project-name" value={project.name} aria-label="工程名"
           onChange={(e) => mutate((p) => { p.name = e.target.value; }, 'rename-project')} />
+        <div className="module-seg" role="tablist" aria-label="三大模块">
+            {MODULES.map((m) => (
+              <button key={m.id} role="tab" aria-selected={moduleId === m.id} title={m.hint}
+                className={moduleId === m.id ? 'on' : ''} onClick={() => switchModule(m.id)}>{m.label}</button>
+            ))}
+          </div>
+        <button className="btn" title="新建空白工程（App 图标画板）" onClick={() => {
+          if (!confirmOverwrite('新建空白工程')) return;
+          const blank = cloneProject(templates[0].project);
+          blank.name = '未命名'; blank.layers = []; blank.guides = []; blank.swatches = [];
+          blank.mode = 'icon'; blank.bg = { fillType: 'gradient', c1: '#F2F2F2', c2: '#E2E2E2', angle: 135, radius: 228 };
+          apply(blank); dirtyRef.current = false; setSelectedIds([]); goManual();
+          flash('已新建空白工程，去组件库添加形状开始');
+        }}>新建</button>
+        <button className="btn" title="打开工程 JSON 文件（Ctrl+O）" onClick={() => fileRef.current?.click()}>打开</button>
+        <input ref={fileRef} type="file" accept=".json,application/json" hidden
+          onChange={(e) => { const f = e.target.files?.[0]; if (f) void openProjectFile(f); e.target.value = ''; }} />
+        <button className="btn" title="导出工程 JSON 文件（Ctrl+S；另有自动保存）" onClick={saveProjectFile}>保存</button>
+        <div className="export-wrap">
+          <button className="btn primary" aria-haspopup="menu" aria-expanded={exportOpen} title="导出菜单：SVG / PNG / 平台资产包 / 交付文件" onClick={() => { setExportOpen((v) => !v); setViewOpen(false); }}>导出 ▾</button>
+          {exportOpen && (
+            <div className="export-menu" role="menu">
+              <span className="export-head">基础</span>
+              <button onClick={() => { exportSvg(); setExportOpen(false); }}>SVG 矢量</button>
+              {[1024, 512, 256, 180].map((s) => (
+                <button key={s} onClick={() => { void exportPng(s); setExportOpen(false); }}>PNG {s}</button>
+              ))}
+              <button onClick={() => { void exportIco(); setExportOpen(false); }}>ICO 多尺寸（Windows）</button>
+              <span className="export-head">平台资产包</span>
+              <button onClick={() => { void exportWebPack(); setExportOpen(false); }}>Web favicon 包 .zip</button>
+              <button onClick={() => { void exportIosPack(); setExportOpen(false); }}>iOS AppIcon 包 .zip</button>
+              <button onClick={() => { void exportAndroidPack(); setExportOpen(false); }}>Android Adaptive 包 .zip</button>
+              <button onClick={() => { void exportMacosPack(); setExportOpen(false); }}>macOS iconset 包 .zip</button>
+              <button onClick={() => { void exportTauriSet(); setExportOpen(false); }}>Tauri 图标集 .zip</button>
+              <button onClick={() => {
+                download(`${fileBase()}-showcase.html`, new Blob([buildShowcaseHtml(svg, project.name)], { type: 'text/html' }));
+                setExportOpen(false); flash('交互式展示 HTML 已导出');
+              }}>交互式展示 HTML</button>
+              <span className="export-head">交付</span>
+              <button onClick={() => { void exportPdf(); setExportOpen(false); }}>矢量 PDF</button>
+              <button onClick={() => { void exportMonoReversed('mono'); setExportOpen(false); }}>单色黑版 SVG+PNG</button>
+              <button onClick={() => { void exportMonoReversed('reversed'); setExportOpen(false); }}>反白版 SVG+PNG</button>
+              <button onClick={() => { void exportScales(); setExportOpen(false); }}>PNG @1x/@2x/@3x</button>
+              <button onClick={() => { setGuidelinesPreview(true); setExportOpen(false); }}>品牌规范预览</button>
+              <button onClick={() => { exportGuidelines(); setExportOpen(false); }}>品牌规范 HTML（可打印）</button>
+              <span className="export-head">构造图纸（辅助层始终包含）</span>
+              <button onClick={() => { exportSheetSvg(); setExportOpen(false); }}>构造图纸 SVG</button>
+              <button onClick={() => { void exportSheetPng(); setExportOpen(false); }}>构造图纸 PNG 2048</button>
+              <button onClick={() => { setSheetPreview(true); setExportOpen(false); }}>构造图纸预览</button>
+              <button onClick={() => { saveProjectFile(); setExportOpen(false); }}>工程 JSON</button>
+            </div>
+          )}
+        </div>
+        </div>
+        <div className="toolbar-row">
         <div className="seg compact" title="画板模式">
           {(Object.keys(ARTBOARDS) as Project['mode'][]).map((m) => (
             <button key={m} className={project.mode === m ? 'on' : ''} onClick={() => switchMode(m)}>{ARTBOARDS[m].label}</button>
@@ -1913,53 +1969,6 @@ export default function App() {
           )}
         </div>
         <button className="btn" title="快捷键表（?）" onClick={() => setHelpOpen(true)}>快捷键</button>
-        <div className="spacer" />
-        <button className="btn" title="新建空白工程（App 图标画板）" onClick={() => {
-          if (!confirmOverwrite('新建空白工程')) return;
-          const blank = cloneProject(templates[0].project);
-          blank.name = '未命名'; blank.layers = []; blank.guides = []; blank.swatches = [];
-          blank.mode = 'icon'; blank.bg = { fillType: 'gradient', c1: '#F2F2F2', c2: '#E2E2E2', angle: 135, radius: 228 };
-          apply(blank); dirtyRef.current = false; setSelectedIds([]); goManual();
-          flash('已新建空白工程，去组件库添加形状开始');
-        }}>新建</button>
-        <button className="btn" title="打开工程 JSON 文件（Ctrl+O）" onClick={() => fileRef.current?.click()}>打开</button>
-        <input ref={fileRef} type="file" accept=".json,application/json" hidden
-          onChange={(e) => { const f = e.target.files?.[0]; if (f) void openProjectFile(f); e.target.value = ''; }} />
-        <button className="btn" title="导出工程 JSON 文件（Ctrl+S；另有自动保存）" onClick={saveProjectFile}>保存</button>
-        <div className="export-wrap">
-          <button className="btn primary" aria-haspopup="menu" aria-expanded={exportOpen} title="导出菜单：SVG / PNG / 平台资产包 / 交付文件" onClick={() => { setExportOpen((v) => !v); setViewOpen(false); }}>导出 ▾</button>
-          {exportOpen && (
-            <div className="export-menu" role="menu">
-              <span className="export-head">基础</span>
-              <button onClick={() => { exportSvg(); setExportOpen(false); }}>SVG 矢量</button>
-              {[1024, 512, 256, 180].map((s) => (
-                <button key={s} onClick={() => { void exportPng(s); setExportOpen(false); }}>PNG {s}</button>
-              ))}
-              <button onClick={() => { void exportIco(); setExportOpen(false); }}>ICO 多尺寸（Windows）</button>
-              <span className="export-head">平台资产包</span>
-              <button onClick={() => { void exportWebPack(); setExportOpen(false); }}>Web favicon 包 .zip</button>
-              <button onClick={() => { void exportIosPack(); setExportOpen(false); }}>iOS AppIcon 包 .zip</button>
-              <button onClick={() => { void exportAndroidPack(); setExportOpen(false); }}>Android Adaptive 包 .zip</button>
-              <button onClick={() => { void exportMacosPack(); setExportOpen(false); }}>macOS iconset 包 .zip</button>
-              <button onClick={() => { void exportTauriSet(); setExportOpen(false); }}>Tauri 图标集 .zip</button>
-              <button onClick={() => {
-                download(`${fileBase()}-showcase.html`, new Blob([buildShowcaseHtml(svg, project.name)], { type: 'text/html' }));
-                setExportOpen(false); flash('交互式展示 HTML 已导出');
-              }}>交互式展示 HTML</button>
-              <span className="export-head">交付</span>
-              <button onClick={() => { void exportPdf(); setExportOpen(false); }}>矢量 PDF</button>
-              <button onClick={() => { void exportMonoReversed('mono'); setExportOpen(false); }}>单色黑版 SVG+PNG</button>
-              <button onClick={() => { void exportMonoReversed('reversed'); setExportOpen(false); }}>反白版 SVG+PNG</button>
-              <button onClick={() => { void exportScales(); setExportOpen(false); }}>PNG @1x/@2x/@3x</button>
-              <button onClick={() => { setGuidelinesPreview(true); setExportOpen(false); }}>品牌规范预览</button>
-              <button onClick={() => { exportGuidelines(); setExportOpen(false); }}>品牌规范 HTML（可打印）</button>
-              <span className="export-head">构造图纸（辅助层始终包含）</span>
-              <button onClick={() => { exportSheetSvg(); setExportOpen(false); }}>构造图纸 SVG</button>
-              <button onClick={() => { void exportSheetPng(); setExportOpen(false); }}>构造图纸 PNG 2048</button>
-              <button onClick={() => { setSheetPreview(true); setExportOpen(false); }}>构造图纸预览</button>
-              <button onClick={() => { saveProjectFile(); setExportOpen(false); }}>工程 JSON</button>
-            </div>
-          )}
         </div>
       </header>
 
@@ -1981,12 +1990,6 @@ export default function App() {
           </nav>
         )}
         <aside className="panel left">
-          <div className="module-seg" role="tablist" aria-label="三大模块">
-            {MODULES.map((m) => (
-              <button key={m.id} role="tab" aria-selected={moduleId === m.id} title={m.hint}
-                className={moduleId === m.id ? 'on' : ''} onClick={() => switchModule(m.id)}>{m.label}</button>
-            ))}
-          </div>
           <nav className="tabs">
             {tabsOfModule(moduleId).map(({ id, label }) => (
               <button key={id} className={leftTab === id ? 'tab on' : 'tab'} title={label} onClick={() => goTab(id)}>{label}</button>
