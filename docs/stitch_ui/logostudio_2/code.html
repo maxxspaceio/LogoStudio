@@ -1,0 +1,750 @@
+<!DOCTYPE html><html lang="zh-CN" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>解构坊 LogoStudio — 手工设计工作台</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'studio-border': '#2E2C2A',
+        'studio-border-strong': '#423F3C',
+        'text-muted': '#93908E',
+        'guide-cyan': '#38BDF8',
+        'guide-crimson': '#F43F5E',
+        'success': '#34D399',
+        'on-success': '#052E16',
+        'light-primary': '#A83223',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#C94A38',
+        'light-on-primary-container': '#FFFBFF',
+        'light-secondary': '#8D4C42',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FFAC9E',
+        'light-on-secondary-container': '#7A3D34',
+        'light-tertiary': '#825100',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#A36700',
+        'light-on-tertiary-container': '#FFFBFF',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FDF8F6',
+        'light-on-background': '#1C1B1A',
+        'light-surface': '#FDF8F6',
+        'light-surface-dim': '#DDD9D7',
+        'light-surface-bright': '#FDF8F6',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F7F3F0',
+        'light-surface-container': '#F2EDEB',
+        'light-surface-container-high': '#ECE7E5',
+        'light-surface-container-highest': '#E6E2DF',
+        'light-on-surface': '#1C1B1A',
+        'light-surface-variant': '#FDDBD5',
+        'light-on-surface-variant': '#58413D',
+        'light-outline': '#8C716C',
+        'light-outline-variant': '#E0BFBA',
+        'dark-primary': '#FFB4A8',
+        'dark-on-primary': '#680200',
+        'dark-primary-container': '#EF6551',
+        'dark-on-primary-container': '#450100',
+        'dark-secondary': '#FFB4A8',
+        'dark-on-secondary': '#542018',
+        'dark-secondary-container': '#73382F',
+        'dark-on-secondary-container': '#F5A496',
+        'dark-tertiary': '#FFB95F',
+        'dark-on-tertiary': '#472A00',
+        'dark-tertiary-container': '#CA8100',
+        'dark-on-tertiary-container': '#2E1A00',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#141312',
+        'dark-on-background': '#E6E2DF',
+        'dark-surface': '#141312',
+        'dark-surface-dim': '#141312',
+        'dark-surface-bright': '#3A3938',
+        'dark-surface-container-lowest': '#0F0E0D',
+        'dark-surface-container-low': '#1C1B1A',
+        'dark-surface-container': '#211F1E',
+        'dark-surface-container-high': '#2B2A29',
+        'dark-surface-container-highest': '#363433',
+        'dark-on-surface': '#E6E2DF',
+        'dark-surface-variant': '#58413D',
+        'dark-on-surface-variant': '#E0BFBA',
+        'dark-outline': '#A78A85',
+        'dark-outline-variant': '#58413D',
+      },
+      borderRadius: {
+        'xs': '4px',
+        'sm': '6px',
+        'DEFAULT': '6px',
+        'md': '8px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'panel-pad': '12px',
+        'stage-pad': '12px',
+      },
+      fontFamily: {
+        'display': ['"Manrope"', 'sans-serif'],
+        'headline': ['"Manrope"', 'sans-serif'],
+        'title': ['"Manrope"', 'sans-serif'],
+        'body': ['"Geist"', 'sans-serif'],
+        'label': ['"Geist"', 'sans-serif'],
+        'mono': ['"Geist Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-sm': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    .checkerboard-canvas {
+      background-color: #E6E2DF;
+      background-image:
+        linear-gradient(45deg, #D5D0CC 25%, transparent 25%),
+        linear-gradient(-45deg, #D5D0CC 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #D5D0CC 75%),
+        linear-gradient(-45deg, transparent 75%, #D5D0CC 75%);
+      background-size: 16px 16px;
+      background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+    }
+    .checkerboard-dark {
+      background-color: #1C1B1A;
+      background-image:
+        linear-gradient(45deg, #262423 25%, transparent 25%),
+        linear-gradient(-45deg, #262423 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #262423 75%),
+        linear-gradient(-45deg, transparent 75%, #262423 75%);
+      background-size: 10px 10px;
+      background-position: 0 0, 0 5px, 5px -5px, -5px 0;
+    }
+  </style>
+</head>
+<body class="min-h-[1024px] bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest text-light-on-surface dark:text-dark-on-surface font-body antialiased select-none" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+  <div class="min-h-[1024px] flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Top Windows Title & Module Bar -->
+    <header class="flex flex-col bg-light-surface-container-low dark:bg-dark-surface-container-low border-b border-studio-border">
+      <!-- Row 1: App Brand, 3-Module Switcher, File Actions & Windows Chrome -->
+      <div class="flex items-center justify-between gap-gutter-md px-gutter-md py-1.5 border-b border-studio-border">
+        <div class="flex items-center gap-gutter-md">
+          <div class="flex items-center gap-2">
+            <div class="w-6 h-6 rounded-xs bg-light-primary-container dark:bg-dark-primary-container flex items-center justify-center text-light-on-primary-container dark:text-dark-on-primary-container">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">flare</span>
+            </div>
+            <span data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface whitespace-nowrap">解构坊 LogoStudio</span>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-text-muted tabular-nums">v0.4.1</span>
+          </div>
+
+          <div class="h-4 w-px bg-studio-border"></div>
+
+          <label class="flex items-center gap-1.5 px-2 py-0.5 rounded-xs bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-studio-border focus-within:border-light-primary dark:focus-within:border-dark-primary">
+            <span class="material-symbols-outlined text-[14px] text-text-muted" aria-hidden="true">folder_open</span>
+            <input type="text" value="Lumo" aria-label="项目名称" class="w-20 bg-transparent border-0 p-0 text-label-md font-label text-light-on-surface dark:text-dark-on-surface focus:ring-0">
+          </label>
+        </div>
+
+        <!-- Primary 3-Module Switcher -->
+        <nav aria-label="核心功能模块">
+          <div data-component-id="tabs-with-icon" data-component-type="tabs" data-component-variant="with-icon" role="tablist" class="inline-flex items-center gap-1 p-0.5 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-studio-border">
+            <button role="tab" aria-selected="true" type="button" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xs bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[15px]" aria-hidden="true">draw</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md whitespace-nowrap">手工设计</span>
+            </button>
+            <button role="tab" aria-selected="false" type="button" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xs text-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[15px]" aria-hidden="true">auto_awesome</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md whitespace-nowrap">AI 生成</span>
+            </button>
+            <button role="tab" aria-selected="false" type="button" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xs text-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[15px]" aria-hidden="true">auto_stories</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md whitespace-nowrap">灵感库</span>
+            </button>
+          </div>
+        </nav>
+
+        <!-- File Actions + Windows Chrome -->
+        <div class="flex items-center gap-gutter-sm">
+          <div class="flex items-center gap-1.5">
+            <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="px-2.5 py-1 rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-label-sm font-label text-light-on-surface dark:text-dark-on-surface hover:border-studio-border-strong whitespace-nowrap">
+              <span data-design-text-token="label-sm">新建</span>
+            </button>
+            <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="px-2.5 py-1 rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-label-sm font-label text-light-on-surface dark:text-dark-on-surface hover:border-studio-border-strong whitespace-nowrap">
+              <span data-design-text-token="label-sm">打开</span>
+            </button>
+            <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="px-2.5 py-1 rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-label-sm font-label text-light-on-surface dark:text-dark-on-surface hover:border-studio-border-strong whitespace-nowrap">
+              <span data-design-text-token="label-sm">保存</span>
+            </button>
+            <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center gap-1 px-3 py-1 rounded-xs bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container hover:opacity-90 whitespace-nowrap">
+              <span data-design-text-token="label-md" class="font-label text-label-md">导出</span>
+              <span class="material-symbols-outlined text-[14px]" aria-hidden="true">expand_more</span>
+            </button>
+          </div>
+
+          <div class="flex items-center gap-1 pl-2 border-l border-studio-border text-text-muted">
+            <button type="button" aria-label="最小化" class="w-6 h-6 rounded-xs flex items-center justify-center hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high">
+              <span class="material-symbols-outlined text-[14px]" aria-hidden="true">minimize</span>
+            </button>
+            <button type="button" aria-label="最大化" class="w-6 h-6 rounded-xs flex items-center justify-center hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high">
+              <span class="material-symbols-outlined text-[13px]" aria-hidden="true">crop_square</span>
+            </button>
+            <button type="button" aria-label="关闭窗口" class="w-6 h-6 rounded-xs flex items-center justify-center hover:bg-light-error-container dark:hover:bg-dark-error-container hover:text-light-on-error-container dark:hover:text-dark-on-error-container">
+              <span class="material-symbols-outlined text-[14px]" aria-hidden="true">close</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Row 2: Output Presets, Canvas Info, Undo/Redo, Zoom & View Controls -->
+      <div class="flex items-center justify-between gap-gutter-md px-gutter-md py-1 bg-light-surface-container-lowest/60 dark:bg-dark-surface-container-lowest/60">
+        <div class="inline-flex items-center gap-0.5 p-0.5 rounded-sm bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-studio-border">
+          <button type="button" class="px-2.5 py-0.5 rounded-xs text-label-sm font-label text-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface whitespace-nowrap">App 图标</button>
+          <button type="button" class="px-2.5 py-0.5 rounded-xs text-label-sm font-label bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface whitespace-nowrap">Logo 标志</button>
+          <button type="button" class="px-2.5 py-0.5 rounded-xs text-label-sm font-label text-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface whitespace-nowrap">横版组合</button>
+          <button type="button" class="px-2.5 py-0.5 rounded-xs text-label-sm font-label text-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface whitespace-nowrap">竖版组合</button>
+        </div>
+
+        <div class="flex items-center gap-gutter-sm">
+          <div class="flex items-center gap-1">
+            <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="撤销" class="w-6 h-6 rounded-xs flex items-center justify-center bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-light-on-surface dark:text-dark-on-surface hover:border-studio-border-strong">
+              <span class="material-symbols-outlined text-[15px]" aria-hidden="true">undo</span>
+            </button>
+            <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="重做" class="w-6 h-6 rounded-xs flex items-center justify-center bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-text-muted hover:border-studio-border-strong">
+              <span class="material-symbols-outlined text-[15px]" aria-hidden="true">redo</span>
+            </button>
+          </div>
+          <div class="h-3.5 w-px bg-studio-border"></div>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-text-muted tabular-nums whitespace-nowrap">1024×1024pt</span>
+        </div>
+
+        <div class="flex items-center gap-gutter-sm">
+          <div class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-studio-border">
+            <button type="button" aria-label="缩小画布" class="w-5 h-5 rounded-xs flex items-center justify-center text-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface">
+              <span class="material-symbols-outlined text-[14px]" aria-hidden="true">remove</span>
+            </button>
+            <span data-design-text-token="mono-sm" id="zoom-readout" class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums px-1">99%</span>
+            <button type="button" aria-label="放大画布" class="w-5 h-5 rounded-xs flex items-center justify-center text-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface">
+              <span class="material-symbols-outlined text-[14px]" aria-hidden="true">add</span>
+            </button>
+            <div class="h-3.5 w-px bg-studio-border mx-0.5"></div>
+            <button type="button" class="px-1.5 py-0.5 rounded-xs text-label-sm font-label text-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface whitespace-nowrap">适配</button>
+            <button type="button" class="px-1.5 py-0.5 rounded-xs text-label-sm font-label text-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface whitespace-nowrap">100%</button>
+            <button type="button" class="px-1.5 py-0.5 rounded-xs text-label-sm font-label text-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface whitespace-nowrap">选区</button>
+          </div>
+
+          <button type="button" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-label-sm font-label text-light-on-surface dark:text-dark-on-surface hover:border-studio-border-strong whitespace-nowrap">
+            <span data-design-text-token="label-sm">视图</span>
+            <span class="material-symbols-outlined text-[14px]" aria-hidden="true">expand_more</span>
+          </button>
+          <button type="button" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-label-sm font-label text-light-on-surface dark:text-dark-on-surface hover:border-studio-border-strong whitespace-nowrap">
+            <span class="material-symbols-outlined text-[14px]" aria-hidden="true">keyboard</span>
+            <span data-design-text-token="label-sm">快捷键</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Modular Floating Studio Stage -->
+    <main class="flex-1 grid grid-cols-[56px_268px_minmax(0,1fr)_288px] gap-gutter-md p-stage-pad items-stretch">
+
+      <!-- 1. Left Floating Vector Tool Rail -->
+      <aside aria-label="绘图工具栏" class="flex flex-col items-center justify-between py-2.5 px-1.5 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-studio-border">
+        <div class="flex flex-col items-center gap-1.5 w-full" id="tool-rail">
+          <button type="button" data-tool="select" class="tool-btn w-full py-1.5 rounded-sm flex flex-col items-center gap-0.5 bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_selector_tool</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">选择</span>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm">V</span>
+          </button>
+
+          <button type="button" data-tool="pen" class="tool-btn w-full py-1.5 rounded-sm flex flex-col items-center gap-0.5 text-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">pen_size_2</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">钢笔</span>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm">P</span>
+          </button>
+
+          <button type="button" data-tool="shape" class="tool-btn w-full py-1.5 rounded-sm flex flex-col items-center gap-0.5 text-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">shapes</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">形状</span>
+          </button>
+
+          <button type="button" data-tool="text" class="tool-btn w-full py-1.5 rounded-sm flex flex-col items-center gap-0.5 text-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">title</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">文字</span>
+          </button>
+
+          <button type="button" data-tool="hand" class="tool-btn w-full py-1.5 rounded-sm flex flex-col items-center gap-0.5 text-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">pan_tool</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">抓手</span>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm">H</span>
+          </button>
+
+          <button type="button" data-tool="eyedropper" class="tool-btn w-full py-1.5 rounded-sm flex flex-col items-center gap-0.5 text-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">colorize</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">吸管</span>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm">I</span>
+          </button>
+        </div>
+
+        <div class="w-full pt-2 border-t border-studio-border flex flex-col items-center">
+          <button type="button" class="w-full py-1.5 rounded-sm flex flex-col items-center gap-0.5 text-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">restart_alt</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">复位</span>
+          </button>
+        </div>
+      </aside>
+
+      <!-- 2. Left Floating Layers & Construction Guides Panel -->
+      <aside aria-label="图层与构造辅助层" class="flex flex-col justify-between gap-gutter-md p-panel-pad rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-studio-border">
+        <div class="flex flex-col gap-gutter-sm">
+          <!-- Tabs: 图层 / 组件库 -->
+          <div data-component-id="tabs-horizontal" data-component-type="tabs" data-component-variant="horizontal" class="flex items-center justify-between">
+            <div role="tablist" aria-label="左侧面板视图" class="inline-flex items-center gap-1 p-0.5 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-studio-border w-full">
+              <button role="tab" id="left-tab-layers" aria-selected="true" aria-controls="left-panel-layers" type="button" class="flex-1 py-1 rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface text-label-md font-label">图层</button>
+              <button role="tab" id="left-tab-kit" aria-selected="false" aria-controls="left-panel-kit" type="button" class="flex-1 py-1 rounded-xs text-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface text-label-md font-label">组件库</button>
+            </div>
+          </div>
+
+          <!-- Layers Panel Content -->
+          <div id="left-panel-layers" role="tabpanel" aria-labelledby="left-tab-layers" class="flex flex-col gap-gutter-sm">
+            <!-- Search Input -->
+            <label data-component-id="input-field-icon" data-component-type="input-field" data-component-variant="with-icon" class="relative flex items-center">
+              <span class="sr-only">搜索图层</span>
+              <span aria-hidden="true" class="material-symbols-outlined text-[15px] text-text-muted absolute left-2.5 pointer-events-none">search</span>
+              <input type="search" placeholder="搜索图层：名称 / 类型..." class="w-full pl-8 pr-2.5 py-1.5 rounded-sm bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-studio-border text-body-sm text-light-on-surface dark:text-dark-on-surface placeholder:text-text-muted focus:border-light-primary dark:focus:border-dark-primary focus:ring-0">
+            </label>
+
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-text-muted leading-snug text-pretty">
+              上方为顶层，支持 Shift 多选与框选。
+            </p>
+
+            <!-- Layer Tree -->
+            <ul class="flex flex-col gap-1" aria-label="图层列表">
+              <li class="flex items-center justify-between px-2 py-1.5 rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-primary/40 dark:border-dark-primary/40">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="material-symbols-outlined text-[15px] text-light-primary dark:text-dark-primary" aria-hidden="true">title</span>
+                  <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">Aa 几何字标</span>
+                </div>
+                <div class="flex items-center gap-1 text-text-muted">
+                  <button type="button" aria-label="切换可见性" class="p-0.5 hover:text-light-on-surface dark:hover:text-dark-on-surface"><span class="material-symbols-outlined text-[15px]">visibility</span></button>
+                  <button type="button" aria-label="锁定图层" class="p-0.5 hover:text-light-on-surface dark:hover:text-dark-on-surface"><span class="material-symbols-outlined text-[15px]">lock_open</span></button>
+                </div>
+              </li>
+
+              <li class="flex items-center justify-between px-2 py-1.5 rounded-xs hover:bg-light-surface-container dark:hover:bg-dark-surface-container transition-colors duration-state-change">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="material-symbols-outlined text-[15px] text-text-muted" aria-hidden="true">rounded_corner</span>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">胶囊高光</span>
+                </div>
+                <div class="flex items-center gap-1 text-text-muted">
+                  <button type="button" aria-label="切换可见性" class="p-0.5 hover:text-light-on-surface dark:hover:text-dark-on-surface"><span class="material-symbols-outlined text-[15px]">visibility</span></button>
+                  <button type="button" aria-label="锁定图层" class="p-0.5 hover:text-light-on-surface dark:hover:text-dark-on-surface"><span class="material-symbols-outlined text-[15px]">lock_open</span></button>
+                </div>
+              </li>
+
+              <li class="flex items-center justify-between px-2 py-1.5 rounded-xs hover:bg-light-surface-container dark:hover:bg-dark-surface-container transition-colors duration-state-change">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="material-symbols-outlined text-[15px] text-text-muted" aria-hidden="true">text_fields</span>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">品牌名 · Lumo</span>
+                </div>
+                <div class="flex items-center gap-1 text-text-muted">
+                  <button type="button" aria-label="切换可见性" class="p-0.5 hover:text-light-on-surface dark:hover:text-dark-on-surface"><span class="material-symbols-outlined text-[15px]">visibility</span></button>
+                  <button type="button" aria-label="锁定图层" class="p-0.5 hover:text-light-on-surface dark:hover:text-dark-on-surface"><span class="material-symbols-outlined text-[15px]">lock_open</span></button>
+                </div>
+              </li>
+
+              <li class="flex items-center justify-between px-2 py-1.5 rounded-xs hover:bg-light-surface-container dark:hover:bg-dark-surface-container transition-colors duration-state-change">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="material-symbols-outlined text-[15px] text-text-muted" aria-hidden="true">code</span>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">符号 · &lt;/&gt;</span>
+                </div>
+                <div class="flex items-center gap-1 text-text-muted">
+                  <button type="button" aria-label="切换可见性" class="p-0.5 hover:text-light-on-surface dark:hover:text-dark-on-surface"><span class="material-symbols-outlined text-[15px]">visibility</span></button>
+                  <button type="button" aria-label="锁定图层" class="p-0.5 hover:text-light-on-surface dark:hover:text-dark-on-surface"><span class="material-symbols-outlined text-[15px]">lock_open</span></button>
+                </div>
+              </li>
+
+              <li class="flex items-center justify-between px-2 py-1.5 rounded-xs hover:bg-light-surface-container dark:hover:bg-dark-surface-container transition-colors duration-state-change">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="material-symbols-outlined text-[15px] text-text-muted" aria-hidden="true">circle</span>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">玻璃球基底</span>
+                </div>
+                <div class="flex items-center gap-1 text-text-muted">
+                  <button type="button" aria-label="切换可见性" class="p-0.5 hover:text-light-on-surface dark:hover:text-dark-on-surface"><span class="material-symbols-outlined text-[15px]">visibility</span></button>
+                  <button type="button" aria-label="锁定图层" class="p-0.5 hover:text-light-on-surface dark:hover:text-dark-on-surface"><span class="material-symbols-outlined text-[15px]">lock_open</span></button>
+                </div>
+              </li>
+
+              <li class="flex items-center justify-between px-2 py-1.5 rounded-xs hover:bg-light-surface-container dark:hover:bg-dark-surface-container transition-colors duration-state-change">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="material-symbols-outlined text-[15px] text-text-muted" aria-hidden="true">texture</span>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-text-muted">背景 · 透明</span>
+                </div>
+                <span class="w-4 h-4 rounded-xs checkerboard-dark border border-studio-border"></span>
+              </li>
+            </ul>
+          </div>
+
+          <!-- Component Library Tab (hidden by default) -->
+          <div id="left-panel-kit" role="tabpanel" aria-labelledby="left-tab-kit" class="hidden flex-col gap-gutter-sm">
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-text-muted">拖拽基础几何图形或符号到画布快速组合。</p>
+            <div class="grid grid-cols-3 gap-2">
+              <button type="button" class="p-2.5 rounded-sm bg-light-surface-container dark:bg-dark-surface-container border border-studio-border hover:border-light-primary dark:hover:border-dark-primary flex flex-col items-center gap-1">
+                <span class="material-symbols-outlined text-[20px]">pentagon</span>
+                <span class="text-label-sm font-label">多边形</span>
+              </button>
+              <button type="button" class="p-2.5 rounded-sm bg-light-surface-container dark:bg-dark-surface-container border border-studio-border hover:border-light-primary dark:hover:border-dark-primary flex flex-col items-center gap-1">
+                <span class="material-symbols-outlined text-[20px]">all_inclusive</span>
+                <span class="text-label-sm font-label">环形</span>
+              </button>
+              <button type="button" class="p-2.5 rounded-sm bg-light-surface-container dark:bg-dark-surface-container border border-studio-border hover:border-light-primary dark:hover:border-dark-primary flex flex-col items-center gap-1">
+                <span class="material-symbols-outlined text-[20px]">auto_awesome</span>
+                <span class="text-label-sm font-label">星芒</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom: 构造图 · 构造辅助层 -->
+        <section data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="p-2.5 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-studio-border flex flex-col gap-2">
+          <header class="flex items-center justify-between">
+            <h2 data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">构造图 · 构造辅助层</h2>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-tertiary dark:text-dark-tertiary">G</span>
+          </header>
+          <p data-design-text-token="body-sm" class="font-body text-body-sm text-text-muted leading-snug">
+            构造圆/线/框标示比例与曲率，拖动时自动吸附，导出永不包含。
+          </p>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button id="toggle-guides-btn" type="button" class="px-2 py-1 rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border hover:border-studio-border-strong text-label-sm font-label text-light-on-surface dark:text-dark-on-surface">
+              隐藏辅助层
+            </button>
+            <button type="button" class="px-2 py-1 rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border hover:border-studio-border-strong text-label-sm font-label text-light-on-surface dark:text-dark-on-surface">
+              解构视图
+            </button>
+          </div>
+          <div class="flex items-center justify-between gap-2 pt-1 min-w-0">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-text-muted whitespace-nowrap">不透明度</span>
+            <input type="range" min="10" max="100" value="90" aria-label="辅助层不透明度" class="flex-1 min-w-0 accent-light-primary-container dark:accent-dark-primary-container h-1">
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums shrink-0">90%</span>
+          </div>
+          <div class="flex items-center justify-between pt-1">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-text-muted">辅助线颜色</span>
+            <div class="flex items-center gap-1.5">
+              <button type="button" aria-label="黑色辅助线" class="w-4 h-4 rounded-full bg-light-on-background border-2 border-light-primary dark:border-dark-primary"></button>
+              <button type="button" aria-label="灰色辅助线" class="w-4 h-4 rounded-full bg-text-muted border border-studio-border"></button>
+              <button type="button" aria-label="绯红辅助线" class="w-4 h-4 rounded-full bg-guide-crimson border border-studio-border"></button>
+              <button type="button" aria-label="青蓝辅助线" class="w-4 h-4 rounded-full bg-guide-cyan border border-studio-border"></button>
+            </div>
+          </div>
+        </section>
+      </aside>
+
+      <!-- 3. Center Canvas Stage & Bottom Live Preview Dock -->
+      <section aria-label="设计画布舞台" class="flex flex-col items-center justify-between gap-gutter-md rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-studio-border p-gutter-md relative overflow-hidden">
+
+        <!-- Top Ruler Strip -->
+        <div class="w-full flex items-center justify-between px-12 text-mono-sm font-mono text-text-muted tabular-nums border-b border-studio-border pb-1">
+          <span>128</span><span>256</span><span>384</span><span>512</span><span>640</span><span>768</span><span>896</span><span>1024</span>
+        </div>
+
+        <!-- Central 1024x1024 Artboard -->
+        <div class="flex items-center justify-center flex-1 w-full">
+          <div class="relative w-[420px] h-[420px] rounded-md checkerboard-canvas border border-studio-border-strong shadow-2xl flex items-center justify-center overflow-hidden">
+            <!-- Safe Area Squircle Guide -->
+            <div class="absolute inset-6 rounded-xl border border-dashed border-guide-cyan/70 pointer-events-none"></div>
+
+            <!-- Vector Logo SVG (Lumo) -->
+            <svg viewBox="0 0 512 512" class="w-[340px] h-[340px] relative z-10" aria-label="Lumo Logo 画布预览">
+              <defs>
+                <linearGradient id="lumoSphere" x1="15%" y1="15%" x2="85%" y2="85%">
+                  <stop offset="0%" stop-color="#A5F3FC"></stop>
+                  <stop offset="48%" stop-color="#C084FC"></stop>
+                  <stop offset="100%" stop-color="#EC4899"></stop>
+                </linearGradient>
+              </defs>
+              <!-- Glass Sphere -->
+              <circle cx="256" cy="196" r="118" fill="url(#lumoSphere)"></circle>
+              <!-- Code Symbol </> -->
+              <path d="M222 168 L186 196 L222 224 M290 168 L326 196 L290 224 M268 156 L244 236" stroke="#FFFFFF" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" fill="none"></path>
+              <!-- Bold Geometric Aa Mark -->
+              <text x="256" y="302" text-anchor="middle" font-family="Manrope, sans-serif" font-weight="700" font-size="148" fill="#171615" letter-spacing="-4">Aa</text>
+              <!-- Lumo Wordmark -->
+              <text x="256" y="422" text-anchor="middle" font-family="Manrope, sans-serif" font-weight="700" font-size="78" fill="#1C2B2D" letter-spacing="-1">Lumo</text>
+            </svg>
+
+            <!-- Toggleable Construction Overlay (构造辅助层) -->
+            <svg id="construction-overlay" viewBox="0 0 420 420" class="absolute inset-0 w-full h-full pointer-events-none z-20" aria-hidden="true">
+              <line x1="210" y1="0" x2="210" y2="420" stroke="#1C1B1A" stroke-opacity="0.28" stroke-width="1" stroke-dasharray="4 4"></line>
+              <line x1="0" y1="210" x2="420" y2="210" stroke="#1C1B1A" stroke-opacity="0.28" stroke-width="1" stroke-dasharray="4 4"></line>
+              <circle cx="210" cy="166" r="98" fill="none" stroke="#EF6551" stroke-opacity="0.55" stroke-width="1"></circle>
+              <circle cx="210" cy="166" r="64" fill="none" stroke="#38BDF8" stroke-opacity="0.55" stroke-width="1" stroke-dasharray="3 3"></circle>
+              <!-- Active Selection Handles on Aa -->
+              <rect x="118" y="138" width="184" height="122" fill="none" stroke="#EF6551" stroke-width="1.5"></rect>
+              <rect x="114" y="134" width="8" height="8" fill="#FFFFFF" stroke="#EF6551" stroke-width="1.5"></rect>
+              <rect x="298" y="134" width="8" height="8" fill="#FFFFFF" stroke="#EF6551" stroke-width="1.5"></rect>
+              <rect x="114" y="256" width="8" height="8" fill="#FFFFFF" stroke="#EF6551" stroke-width="1.5"></rect>
+              <rect x="298" y="256" width="8" height="8" fill="#FFFFFF" stroke="#EF6551" stroke-width="1.5"></rect>
+            </svg>
+          </div>
+        </div>
+
+        <!-- Bottom Floating Live Preview Dock -->
+        <div class="w-full flex flex-wrap items-center justify-between gap-2 px-2.5 py-2 rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-studio-border">
+          <div class="flex items-center gap-2">
+            <div class="flex flex-col pr-2 border-r border-studio-border">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface whitespace-nowrap">Logo 标志</span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-text-muted tabular-nums whitespace-nowrap">1024px</span>
+            </div>
+
+            <!-- Multi-size Previews -->
+            <div class="flex items-center gap-1.5">
+              <div class="flex flex-col items-center gap-0.5">
+                <div class="w-8 h-8 rounded-xs bg-light-surface-container-lowest flex items-center justify-center border border-studio-border">
+                  <div class="w-5 h-5 rounded-full bg-light-primary-container dark:bg-dark-primary-container"></div>
+                </div>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-text-muted">180</span>
+              </div>
+              <div class="flex flex-col items-center gap-0.5">
+                <div class="w-8 h-8 rounded-xs bg-light-surface-container-lowest flex items-center justify-center border border-studio-border">
+                  <div class="w-4 h-4 rounded-full bg-light-primary-container dark:bg-dark-primary-container"></div>
+                </div>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-text-muted">120</span>
+              </div>
+              <div class="flex flex-col items-center gap-0.5">
+                <div class="w-8 h-8 rounded-xs bg-light-surface-container-lowest flex items-center justify-center border border-studio-border">
+                  <div class="w-3 h-3 rounded-full bg-light-primary-container dark:bg-dark-primary-container"></div>
+                </div>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-text-muted">64</span>
+              </div>
+              <div class="flex flex-col items-center gap-0.5">
+                <div class="w-8 h-8 rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high flex items-center justify-center border border-studio-border">
+                  <div class="w-3.5 h-3.5 rounded-full bg-light-tertiary dark:bg-dark-tertiary"></div>
+                </div>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-text-muted whitespace-nowrap">深色</span>
+              </div>
+              <div class="flex flex-col items-center gap-0.5">
+                <div class="w-8 h-8 rounded-full bg-light-surface-container-lowest flex items-center justify-center border border-studio-border">
+                  <div class="w-4 h-4 rounded-full bg-light-primary-container dark:bg-dark-primary-container"></div>
+                </div>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-text-muted whitespace-nowrap">圆形</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-1.5">
+            <div class="flex items-center gap-1" id="adaptive-modes">
+              <button type="button" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" class="mode-tile w-14 text-center py-1 rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-primary dark:border-dark-primary text-label-sm font-label text-light-on-surface dark:text-dark-on-surface">Default</button>
+              <button type="button" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" class="mode-tile w-14 text-center py-1 rounded-xs bg-light-surface-container dark:bg-dark-surface-container border border-studio-border text-label-sm font-label text-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface">Dark</button>
+              <button type="button" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" class="mode-tile w-14 text-center py-1 rounded-xs bg-light-surface-container dark:bg-dark-surface-container border border-studio-border text-label-sm font-label text-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface">Clear</button>
+              <button type="button" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" class="mode-tile w-14 text-center py-1 rounded-xs bg-light-surface-container dark:bg-dark-surface-container border border-studio-border text-label-sm font-label text-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface">Tinted</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. Right Floating Inspector Panel -->
+      <aside aria-label="属性检查器" class="flex flex-col gap-gutter-md p-panel-pad rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-studio-border">
+        <!-- Inspector Tabs -->
+        <div role="tablist" aria-label="检查器面板" class="grid grid-cols-4 gap-1 p-0.5 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-studio-border">
+          <button role="tab" aria-selected="true" type="button" class="py-1 rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface text-label-sm font-label">属性</button>
+          <button role="tab" aria-selected="false" type="button" class="py-1 rounded-xs text-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface text-label-sm font-label">设计系统</button>
+          <button role="tab" aria-selected="false" type="button" class="py-1 rounded-xs text-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface text-label-sm font-label">变体快照</button>
+          <button role="tab" aria-selected="false" type="button" class="py-1 rounded-xs text-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface text-label-sm font-label">验收 (3)</button>
+        </div>
+
+        <!-- 绘制操作 (对齐 / 布尔 / 镜像) -->
+        <section class="flex flex-col gap-2 pb-3 border-b border-studio-border">
+          <div class="flex items-center justify-between">
+            <h2 data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">绘制操作</h2>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-text-muted">对齐 · 布尔 · 镜像</span>
+          </div>
+          <!-- Alignment Bar -->
+          <div class="grid grid-cols-6 gap-1 p-1 rounded-sm bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-studio-border">
+            <button type="button" aria-label="左对齐" class="py-1 rounded-xs flex items-center justify-center text-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high"><span class="material-symbols-outlined text-[15px]">align_horizontal_left</span></button>
+            <button type="button" aria-label="水平居中" class="py-1 rounded-xs flex items-center justify-center text-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high"><span class="material-symbols-outlined text-[15px]">align_horizontal_center</span></button>
+            <button type="button" aria-label="右对齐" class="py-1 rounded-xs flex items-center justify-center text-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high"><span class="material-symbols-outlined text-[15px]">align_horizontal_right</span></button>
+            <button type="button" aria-label="顶对齐" class="py-1 rounded-xs flex items-center justify-center text-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high"><span class="material-symbols-outlined text-[15px]">align_vertical_top</span></button>
+            <button type="button" aria-label="垂直居中" class="py-1 rounded-xs flex items-center justify-center text-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high"><span class="material-symbols-outlined text-[15px]">align_vertical_center</span></button>
+            <button type="button" aria-label="底对齐" class="py-1 rounded-xs flex items-center justify-center text-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high"><span class="material-symbols-outlined text-[15px]">align_vertical_bottom</span></button>
+          </div>
+          <!-- Boolean & Mirror Ops -->
+          <div class="grid grid-cols-3 gap-1.5">
+            <button type="button" class="px-2 py-1 rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-label-sm font-label text-light-on-surface dark:text-dark-on-surface hover:border-studio-border-strong">联集</button>
+            <button type="button" class="px-2 py-1 rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-label-sm font-label text-light-on-surface dark:text-dark-on-surface hover:border-studio-border-strong">减去</button>
+            <button type="button" class="px-2 py-1 rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-label-sm font-label text-light-on-surface dark:text-dark-on-surface hover:border-studio-border-strong">水平镜像</button>
+          </div>
+        </section>
+
+        <!-- 变换与坐标 (Figma-style Transform) -->
+        <section class="flex flex-col gap-2 pb-3 border-b border-studio-border">
+          <h2 data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">位置与尺寸</h2>
+          <div class="grid grid-cols-2 gap-1.5">
+            <label class="flex items-center justify-between px-2 py-1 rounded-xs bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-studio-border">
+              <span class="font-mono text-mono-sm text-text-muted">X</span>
+              <input type="text" value="284" class="w-16 text-right bg-transparent border-0 p-0 font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums focus:ring-0">
+            </label>
+            <label class="flex items-center justify-between px-2 py-1 rounded-xs bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-studio-border">
+              <span class="font-mono text-mono-sm text-text-muted">Y</span>
+              <input type="text" value="312" class="w-16 text-right bg-transparent border-0 p-0 font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums focus:ring-0">
+            </label>
+            <label class="flex items-center justify-between px-2 py-1 rounded-xs bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-studio-border">
+              <span class="font-mono text-mono-sm text-text-muted">W</span>
+              <input type="text" value="456" class="w-16 text-right bg-transparent border-0 p-0 font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums focus:ring-0">
+            </label>
+            <label class="flex items-center justify-between px-2 py-1 rounded-xs bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-studio-border">
+              <span class="font-mono text-mono-sm text-text-muted">H</span>
+              <input type="text" value="298" class="w-16 text-right bg-transparent border-0 p-0 font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums focus:ring-0">
+            </label>
+          </div>
+        </section>
+
+        <!-- 填充与颜色 -->
+        <section class="flex flex-col gap-2 pb-3 border-b border-studio-border">
+          <h2 data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">填充</h2>
+          <div class="flex items-center justify-between px-2 py-1.5 rounded-xs bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-studio-border">
+            <div class="flex items-center gap-2">
+              <span class="w-4 h-4 rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border-strong"></span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface">#171615</span>
+            </div>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-text-muted tabular-nums">100%</span>
+          </div>
+        </section>
+
+        <!-- 背景设置 -->
+        <section class="flex flex-col gap-2">
+          <h2 data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">背景</h2>
+          <p data-design-text-token="body-sm" class="font-body text-body-sm text-text-muted leading-snug">
+            未选中图层时编辑背景；点画布元素选中图层。Logo 模式可透明导出。
+          </p>
+          <label class="flex items-center gap-2 px-2 py-1.5 rounded-xs bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-studio-border cursor-pointer">
+            <input type="checkbox" checked class="rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high border-studio-border text-light-primary-container dark:text-dark-primary-container focus:ring-0">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">透明背景 (PNG/SVG 透明)</span>
+          </label>
+        </section>
+      </aside>
+
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      // Tool rail selection
+      const toolBtns = document.querySelectorAll('.tool-btn');
+      toolBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          toolBtns.forEach(b => {
+            b.classList.remove('bg-light-primary-container', 'dark:bg-dark-primary-container', 'text-light-on-primary-container', 'dark:text-dark-on-primary-container');
+            b.classList.add('text-text-muted');
+          });
+          btn.classList.add('bg-light-primary-container', 'dark:bg-dark-primary-container', 'text-light-on-primary-container', 'dark:text-dark-on-primary-container');
+          btn.classList.remove('text-text-muted');
+        });
+      });
+
+      // Toggle construction overlay
+      const guideBtn = document.getElementById('toggle-guides-btn');
+      const overlay = document.getElementById('construction-overlay');
+      if (guideBtn && overlay) {
+        guideBtn.addEventListener('click', () => {
+          const isHidden = overlay.classList.toggle('hidden');
+          guideBtn.textContent = isHidden ? '显示辅助层' : '隐藏辅助层';
+        });
+      }
+
+      // Left tabs (图层 / 组件库)
+      const tabLayers = document.getElementById('left-tab-layers');
+      const tabKit = document.getElementById('left-tab-kit');
+      const panelLayers = document.getElementById('left-panel-layers');
+      const panelKit = document.getElementById('left-panel-kit');
+      if (tabLayers && tabKit && panelLayers && panelKit) {
+        tabLayers.addEventListener('click', () => {
+          tabLayers.setAttribute('aria-selected', 'true');
+          tabKit.setAttribute('aria-selected', 'false');
+          tabLayers.classList.add('bg-light-surface-container-high', 'dark:bg-dark-surface-container-high', 'text-light-on-surface', 'dark:text-dark-on-surface');
+          tabKit.classList.remove('bg-light-surface-container-high', 'dark:bg-dark-surface-container-high', 'text-light-on-surface', 'dark:text-dark-on-surface');
+          tabKit.classList.add('text-text-muted');
+          panelLayers.classList.remove('hidden');
+          panelKit.classList.add('hidden');
+        });
+        tabKit.addEventListener('click', () => {
+          tabKit.setAttribute('aria-selected', 'true');
+          tabLayers.setAttribute('aria-selected', 'false');
+          tabKit.classList.add('bg-light-surface-container-high', 'dark:bg-dark-surface-container-high', 'text-light-on-surface', 'dark:text-dark-on-surface');
+          tabLayers.classList.remove('bg-light-surface-container-high', 'dark:bg-dark-surface-container-high', 'text-light-on-surface', 'dark:text-dark-on-surface');
+          tabLayers.classList.add('text-text-muted');
+          panelKit.classList.remove('hidden');
+          panelKit.classList.add('flex');
+          panelLayers.classList.add('hidden');
+        });
+      }
+
+      // Adaptive mode tiles
+      const modeTiles = document.querySelectorAll('.mode-tile');
+      modeTiles.forEach(tile => {
+        tile.addEventListener('click', () => {
+          modeTiles.forEach(t => {
+            t.classList.remove('bg-light-surface-container-high', 'dark:bg-dark-surface-container-high', 'border-light-primary', 'dark:border-dark-primary', 'text-light-on-surface', 'dark:text-dark-on-surface');
+            t.classList.add('bg-light-surface-container', 'dark:bg-dark-surface-container', 'border-studio-border', 'text-text-muted');
+          });
+          tile.classList.add('bg-light-surface-container-high', 'dark:bg-dark-surface-container-high', 'border-light-primary', 'dark:border-dark-primary', 'text-light-on-surface', 'dark:text-dark-on-surface');
+          tile.classList.remove('bg-light-surface-container', 'dark:bg-dark-surface-container', 'border-studio-border', 'text-text-muted');
+        });
+      });
+    })();
+  </script>
+
+
+</body></html>

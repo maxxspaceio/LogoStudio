@@ -1,0 +1,590 @@
+<!DOCTYPE html><html lang="zh-CN" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>解构坊 LogoStudio — AI 生成</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'studio-border': '#2E2C2A',
+        'studio-border-strong': '#423F3C',
+        'text-muted': '#93908E',
+        'guide-cyan': '#38BDF8',
+        'guide-crimson': '#F43F5E',
+        'success': '#34D399',
+        'on-success': '#052E16',
+        'light-primary': '#A83223',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#C94A38',
+        'light-on-primary-container': '#FFFBFF',
+        'light-secondary': '#8D4C42',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FFAC9E',
+        'light-on-secondary-container': '#7A3D34',
+        'light-tertiary': '#825100',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#A36700',
+        'light-on-tertiary-container': '#FFFBFF',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FDF8F6',
+        'light-on-background': '#1C1B1A',
+        'light-surface': '#FDF8F6',
+        'light-surface-dim': '#DDD9D7',
+        'light-surface-bright': '#FDF8F6',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F7F3F0',
+        'light-surface-container': '#F2EDEB',
+        'light-surface-container-high': '#ECE7E5',
+        'light-surface-container-highest': '#E6E2DF',
+        'light-on-surface': '#1C1B1A',
+        'light-surface-variant': '#FDDBD5',
+        'light-on-surface-variant': '#58413D',
+        'light-outline': '#8C716C',
+        'light-outline-variant': '#E0BFBA',
+        'dark-primary': '#FFB4A8',
+        'dark-on-primary': '#680200',
+        'dark-primary-container': '#EF6551',
+        'dark-on-primary-container': '#450100',
+        'dark-secondary': '#FFB4A8',
+        'dark-on-secondary': '#542018',
+        'dark-secondary-container': '#73382F',
+        'dark-on-secondary-container': '#F5A496',
+        'dark-tertiary': '#FFB95F',
+        'dark-on-tertiary': '#472A00',
+        'dark-tertiary-container': '#CA8100',
+        'dark-on-tertiary-container': '#2E1A00',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#141312',
+        'dark-on-background': '#E6E2DF',
+        'dark-surface': '#141312',
+        'dark-surface-dim': '#141312',
+        'dark-surface-bright': '#3A3938',
+        'dark-surface-container-lowest': '#0F0E0D',
+        'dark-surface-container-low': '#1C1B1A',
+        'dark-surface-container': '#211F1E',
+        'dark-surface-container-high': '#2B2A29',
+        'dark-surface-container-highest': '#363433',
+        'dark-on-surface': '#E6E2DF',
+        'dark-surface-variant': '#58413D',
+        'dark-on-surface-variant': '#E0BFBA',
+        'dark-outline': '#A78A85',
+        'dark-outline-variant': '#58413D',
+      },
+      borderRadius: {
+        'xs': '4px',
+        'sm': '6px',
+        'DEFAULT': '6px',
+        'md': '8px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'panel-pad': '12px',
+        'stage-pad': '12px',
+      },
+      fontFamily: {
+        'display': ['"Manrope"', 'sans-serif'],
+        'headline': ['"Manrope"', 'sans-serif'],
+        'title': ['"Manrope"', 'sans-serif'],
+        'body': ['"Geist"', 'sans-serif'],
+        'label': ['"Geist"', 'sans-serif'],
+        'mono': ['"Geist Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-sm': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    .checkerboard-thumb {
+      background-color: #E6E2DF;
+      background-image:
+        linear-gradient(45deg, #D5D0CC 25%, transparent 25%),
+        linear-gradient(-45deg, #D5D0CC 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #D5D0CC 75%),
+        linear-gradient(-45deg, transparent 75%, #D5D0CC 75%);
+      background-size: 10px 10px;
+      background-position: 0 0, 0 5px, 5px -5px, -5px 0;
+    }
+  </style>
+</head>
+<body class="min-h-[1024px] bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest text-light-on-surface dark:text-dark-on-surface font-body antialiased select-none" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+  <div class="min-h-[1024px] flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Top Windows Title & Module Bar (Dedicated AI Studio Shell) -->
+    <header class="flex items-center justify-between gap-gutter-md px-gutter-md py-1.5 bg-light-surface-container-low dark:bg-dark-surface-container-low border-b border-studio-border">
+      <div class="flex items-center gap-gutter-md">
+        <div class="flex items-center gap-2">
+          <div class="w-6 h-6 rounded-xs bg-light-primary-container dark:bg-dark-primary-container flex items-center justify-center text-light-on-primary-container dark:text-dark-on-primary-container">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">flare</span>
+          </div>
+          <span data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface whitespace-nowrap">解构坊 LogoStudio</span>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-text-muted tabular-nums">v0.4.1</span>
+        </div>
+
+        <div class="h-4 w-px bg-studio-border"></div>
+
+        <label class="flex items-center gap-1.5 px-2 py-0.5 rounded-xs bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-studio-border focus-within:border-light-primary dark:focus-within:border-dark-primary">
+          <span class="material-symbols-outlined text-[14px] text-text-muted" aria-hidden="true">folder_open</span>
+          <input type="text" value="Lumo" aria-label="项目名称" class="w-20 bg-transparent border-0 p-0 text-label-md font-label text-light-on-surface dark:text-dark-on-surface focus:ring-0">
+        </label>
+      </div>
+
+      <!-- Primary 3-Module Switcher (AI 生成 Active) -->
+      <nav aria-label="核心功能模块">
+        <div data-component-id="tabs-with-icon" data-component-type="tabs" data-component-variant="with-icon" role="tablist" class="inline-flex items-center gap-1 p-0.5 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-studio-border">
+          <button role="tab" aria-selected="false" type="button" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xs text-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[15px]" aria-hidden="true">draw</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md whitespace-nowrap">手工设计</span>
+          </button>
+          <button role="tab" aria-selected="true" type="button" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xs bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[15px]" aria-hidden="true">auto_awesome</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md whitespace-nowrap">AI 生成</span>
+          </button>
+          <button role="tab" aria-selected="false" type="button" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xs text-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[15px]" aria-hidden="true">auto_stories</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md whitespace-nowrap">灵感库</span>
+          </button>
+        </div>
+      </nav>
+
+      <!-- File Actions + Windows Chrome -->
+      <div class="flex items-center gap-gutter-sm">
+        <div class="flex items-center gap-1.5">
+          <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="px-2.5 py-1 rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-label-sm font-label text-light-on-surface dark:text-dark-on-surface hover:border-studio-border-strong whitespace-nowrap">
+            <span data-design-text-token="label-sm">新建</span>
+          </button>
+          <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="px-2.5 py-1 rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-label-sm font-label text-light-on-surface dark:text-dark-on-surface hover:border-studio-border-strong whitespace-nowrap">
+            <span data-design-text-token="label-sm">打开</span>
+          </button>
+          <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="px-2.5 py-1 rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-label-sm font-label text-light-on-surface dark:text-dark-on-surface hover:border-studio-border-strong whitespace-nowrap">
+            <span data-design-text-token="label-sm">保存</span>
+          </button>
+          <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center gap-1 px-3 py-1 rounded-xs bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container hover:opacity-90 whitespace-nowrap">
+            <span data-design-text-token="label-md" class="font-label text-label-md">导出</span>
+            <span class="material-symbols-outlined text-[14px]" aria-hidden="true">expand_more</span>
+          </button>
+        </div>
+
+        <div class="flex items-center gap-1 pl-2 border-l border-studio-border text-text-muted">
+          <button type="button" aria-label="最小化" class="w-6 h-6 rounded-xs flex items-center justify-center hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high">
+            <span class="material-symbols-outlined text-[14px]" aria-hidden="true">minimize</span>
+          </button>
+          <button type="button" aria-label="最大化" class="w-6 h-6 rounded-xs flex items-center justify-center hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high">
+            <span class="material-symbols-outlined text-[13px]" aria-hidden="true">crop_square</span>
+          </button>
+          <button type="button" aria-label="关闭窗口" class="w-6 h-6 rounded-xs flex items-center justify-center hover:bg-light-error-container dark:hover:bg-dark-error-container hover:text-light-on-error-container dark:hover:text-dark-on-error-container">
+            <span class="material-symbols-outlined text-[14px]" aria-hidden="true">close</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Dedicated Two-Column AI Generation Studio -->
+    <main class="flex-1 grid grid-cols-[380px_minmax(0,1fr)] gap-gutter-md p-stage-pad items-stretch">
+
+      <!-- Left Panel: AI 参数配置 & 技能配方 -->
+      <aside aria-label="AI 生成参数与技能配方" class="flex flex-col gap-gutter-md p-panel-pad rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-studio-border">
+
+        <!-- Sub-tabs: 自动生成 / 生成配方 -->
+        <div role="tablist" aria-label="AI 生成模式" class="grid grid-cols-2 gap-1 p-0.5 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-studio-border">
+          <button role="tab" id="ai-tab-auto" aria-selected="true" aria-controls="ai-panel-auto" type="button" class="ai-tab py-1.5 rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface text-label-md font-label whitespace-nowrap">自动生成</button>
+          <button role="tab" id="ai-tab-recipes" aria-selected="false" aria-controls="ai-panel-recipes" type="button" class="ai-tab py-1.5 rounded-xs text-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface text-label-md font-label whitespace-nowrap">生成配方 · Skills</button>
+        </div>
+
+        <!-- Tab 1: 自动生成 (本地规则 · 无需 KEY) -->
+        <div id="ai-panel-auto" role="tabpanel" aria-labelledby="ai-tab-auto" class="flex flex-col gap-gutter-md flex-1 justify-between">
+          <div class="flex flex-col gap-gutter-md">
+            <div class="flex items-center justify-between">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-text-muted">本地规则引擎 · 无需 API KEY</span>
+              <span class="px-2 py-0.5 rounded-full bg-success/15 text-success font-label text-label-sm">离线可用</span>
+            </div>
+
+            <!-- 通用 Logo / IP 吉祥物 -->
+            <div class="grid grid-cols-2 gap-1 p-0.5 rounded-sm bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-studio-border">
+              <button type="button" class="py-1 rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface text-label-sm font-label">通用 Logo</button>
+              <button type="button" class="py-1 rounded-xs text-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface text-label-sm font-label">IP 吉祥物</button>
+            </div>
+
+            <!-- 品牌名称 & 行业描述 -->
+            <div class="grid grid-cols-2 gap-2">
+              <label class="flex flex-col gap-1">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-text-muted">品牌名称</span>
+                <input type="text" value="Lumo" class="w-full px-2.5 py-1.5 rounded-sm bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-studio-border text-body-sm text-light-on-surface dark:text-dark-on-surface focus:border-light-primary dark:focus:border-dark-primary focus:ring-0">
+              </label>
+              <label class="flex flex-col gap-1">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-text-muted">随机种子</span>
+                <input type="number" value="1" class="w-full px-2.5 py-1.5 rounded-sm bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-studio-border font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums focus:border-light-primary dark:focus:border-dark-primary focus:ring-0">
+              </label>
+            </div>
+
+            <label class="flex flex-col gap-1">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-text-muted">行业 / 功能描述</span>
+              <input type="text" value="科技 AI 工具" class="w-full px-2.5 py-1.5 rounded-sm bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-studio-border text-body-sm text-light-on-surface dark:text-dark-on-surface focus:border-light-primary dark:focus:border-dark-primary focus:ring-0">
+            </label>
+
+            <!-- 行业标签 -->
+            <div class="flex flex-col gap-1.5">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-text-muted">行业领域</span>
+              <div class="flex flex-wrap gap-1.5">
+                <button type="button" class="px-2.5 py-0.5 rounded-full bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container text-label-sm font-label">科技</button>
+                <button type="button" class="px-2.5 py-0.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-text-muted text-label-sm font-label">餐饮</button>
+                <button type="button" class="px-2.5 py-0.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-text-muted text-label-sm font-label">教育</button>
+                <button type="button" class="px-2.5 py-0.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-text-muted text-label-sm font-label">金融</button>
+                <button type="button" class="px-2.5 py-0.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-text-muted text-label-sm font-label">音乐</button>
+                <button type="button" class="px-2.5 py-0.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-text-muted text-label-sm font-label">摄影</button>
+                <button type="button" class="px-2.5 py-0.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-text-muted text-label-sm font-label">电商</button>
+                <button type="button" class="px-2.5 py-0.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-text-muted text-label-sm font-label">自然</button>
+              </div>
+            </div>
+
+            <!-- 核心概念 -->
+            <div class="flex flex-col gap-1.5">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-text-muted">核心概念</span>
+              <div class="flex flex-wrap gap-1.5">
+                <button type="button" class="px-2.5 py-0.5 rounded-full bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container text-label-sm font-label">连接</button>
+                <button type="button" class="px-2.5 py-0.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-text-muted text-label-sm font-label">流动</button>
+                <button type="button" class="px-2.5 py-0.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-text-muted text-label-sm font-label">安全</button>
+                <button type="button" class="px-2.5 py-0.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-text-muted text-label-sm font-label">速度</button>
+                <button type="button" class="px-2.5 py-0.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-text-muted text-label-sm font-label">极简</button>
+                <button type="button" class="px-2.5 py-0.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-text-muted text-label-sm font-label">专业</button>
+              </div>
+            </div>
+
+            <!-- 风格偏好 -->
+            <div class="flex flex-col gap-1.5">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-text-muted">风格偏好（可多选）</span>
+              <div class="flex flex-wrap gap-1.5">
+                <button type="button" class="px-2.5 py-0.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-text-muted text-label-sm font-label">吉祥物</button>
+                <button type="button" class="px-2.5 py-0.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-text-muted text-label-sm font-label">极简</button>
+                <button type="button" class="px-2.5 py-0.5 rounded-full bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container text-label-sm font-label">几何</button>
+                <button type="button" class="px-2.5 py-0.5 rounded-full bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container text-label-sm font-label">渐变</button>
+                <button type="button" class="px-2.5 py-0.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-text-muted text-label-sm font-label">玻璃</button>
+                <button type="button" class="px-2.5 py-0.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-text-muted text-label-sm font-label">徽章</button>
+                <button type="button" class="px-2.5 py-0.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-text-muted text-label-sm font-label">字标</button>
+              </div>
+            </div>
+
+            <!-- 主色 & 输出版式 -->
+            <div class="flex items-center justify-between gap-2 pt-1 border-t border-studio-border">
+              <div class="flex items-center gap-2">
+                <span class="w-6 h-6 rounded-xs bg-guide-cyan border border-studio-border-strong"></span>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface">#38BDF8</span>
+              </div>
+              <button type="button" class="px-2.5 py-1 rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-label-sm font-label hover:border-studio-border-strong">随机配色</button>
+            </div>
+          </div>
+
+          <!-- Primary Generate Actions -->
+          <div class="flex flex-col gap-2 pt-2 border-t border-studio-border">
+            <div class="grid grid-cols-4 gap-1 p-0.5 rounded-sm bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-studio-border">
+              <button type="button" class="py-1 rounded-xs text-label-sm font-label text-text-muted">App 图标</button>
+              <button type="button" class="py-1 rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface text-label-sm font-label">Logo 标志</button>
+              <button type="button" class="py-1 rounded-xs text-label-sm font-label text-text-muted">横版</button>
+              <button type="button" class="py-1 rounded-xs text-label-sm font-label text-text-muted">竖版</button>
+            </div>
+            <div class="grid grid-cols-[1fr_96px] gap-2">
+              <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="py-2 rounded-sm bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container font-label text-label-md hover:opacity-90">
+                生成 12 个候选
+              </button>
+              <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="py-2 rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-light-on-surface dark:text-dark-on-surface font-label text-label-md hover:border-studio-border-strong">
+                换一批
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 2: 生成配方 · Skills (hidden by default) -->
+        <div id="ai-panel-recipes" role="tabpanel" aria-labelledby="ai-tab-recipes" class="hidden flex-col gap-2.5">
+          <p data-design-text-token="body-sm" class="font-body text-body-sm text-text-muted leading-snug">
+            参考技能预设整理：本地可执行直接生成，外部模型部分提供结构化英文提示词模板。
+          </p>
+
+          <button type="button" class="p-2.5 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-studio-border hover:border-studio-border-strong text-left">
+            <div class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">轻拟物图标</div>
+            <div class="font-body text-body-sm text-text-muted">YouMind 轻拟物技能（参考）</div>
+          </button>
+
+          <button type="button" class="p-2.5 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-studio-border hover:border-studio-border-strong text-left">
+            <div class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">Cute 3D 软萌图标</div>
+            <div class="font-body text-body-sm text-text-muted">Cute 3D 立体软萌风格</div>
+          </button>
+
+          <button type="button" class="p-2.5 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-studio-border hover:border-studio-border-strong text-left">
+            <div class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">Worry Stone 陶瓷</div>
+            <div class="font-body text-body-sm text-text-muted">温润磨砂陶瓷质感风格</div>
+          </button>
+
+          <article class="p-3 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-primary/60 dark:border-dark-primary/60 flex flex-col gap-2">
+            <div class="flex items-center justify-between">
+              <h3 class="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface">IP as Logo（3 方向 → 6 候选）</h3>
+              <span class="px-2 py-0.5 rounded-full bg-light-primary-container/20 dark:bg-dark-primary-container/20 text-light-primary dark:text-dark-primary font-label text-label-sm">已内置</span>
+            </div>
+            <p class="font-body text-body-sm text-text-muted leading-snug">
+              s1dashu/ip-as-logo-skill 方法：先定 3 个方向，再每方向扩 2 个候选（A1..C2），含三色/大轮廓验收。
+            </p>
+            <button type="button" class="mt-1 py-1.5 rounded-xs bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container font-label text-label-sm">运行 IP as Logo 配方</button>
+          </article>
+        </div>
+      </aside>
+
+      <!-- Right Stage: AI 候选方案画廊 & 提示词导出 -->
+      <section aria-label="AI 候选方案画廊" class="flex flex-col justify-between gap-gutter-md rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-studio-border p-gutter-md">
+
+        <!-- Stage Top Bar -->
+        <div class="flex items-center justify-between gap-gutter-md pb-2 border-b border-studio-border">
+          <div class="flex items-center gap-gutter-sm">
+            <h1 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">AI 生成候选方案</h1>
+            <span data-design-text-token="mono-sm" class="px-2 py-0.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high font-mono text-mono-sm text-text-muted tabular-nums">12 个候选 · 种子 #1</span>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <button type="button" class="px-2.5 py-1 rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-label-sm font-label text-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface">仅看收藏</button>
+            <button type="button" class="px-2.5 py-1 rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-label-sm font-label text-light-on-surface dark:text-dark-on-surface">对比视图</button>
+          </div>
+        </div>
+
+        <!-- Candidate Cards Grid (4 columns x 2 rows) -->
+        <div class="grid grid-cols-4 gap-gutter-md flex-1">
+          <!-- Candidate 1 -->
+          <article class="flex flex-col gap-2 p-2.5 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-studio-border hover:border-studio-border-strong">
+            <div class="flex items-center justify-between">
+              <span class="font-mono text-mono-sm text-text-muted">option-01</span>
+              <button type="button" aria-label="收藏方案" class="text-text-muted hover:text-light-primary dark:hover:text-dark-primary"><span class="material-symbols-outlined text-[16px]">favorite_border</span></button>
+            </div>
+            <div class="w-full h-32 rounded-sm checkerboard-thumb flex items-center justify-center">
+              <svg viewBox="0 0 100 100" class="w-24 h-24" aria-hidden="true">
+                <rect x="20" y="16" width="60" height="52" rx="16" fill="#2563EB"></rect>
+                <path d="M38 42 L48 32 M38 42 L48 52 M62 42 L52 32 M62 42 L52 52" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round" fill="none"></path>
+                <text x="50" y="88" text-anchor="middle" font-family="Manrope, sans-serif" font-weight="700" font-size="14" fill="#171615">Lumo</text>
+              </svg>
+            </div>
+            <button type="button" class="w-full py-1 rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-label-sm font-label hover:border-light-primary dark:hover:border-dark-primary">载入手工编辑</button>
+          </article>
+
+          <!-- Candidate 2 -->
+          <article class="flex flex-col gap-2 p-2.5 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-studio-border hover:border-studio-border-strong">
+            <div class="flex items-center justify-between">
+              <span class="font-mono text-mono-sm text-text-muted">option-02</span>
+              <button type="button" aria-label="收藏方案" class="text-text-muted hover:text-light-primary dark:hover:text-dark-primary"><span class="material-symbols-outlined text-[16px]">favorite_border</span></button>
+            </div>
+            <div class="w-full h-32 rounded-sm checkerboard-thumb flex items-center justify-center">
+              <svg viewBox="0 0 100 100" class="w-24 h-24" aria-hidden="true">
+                <polygon points="50,14 78,30 78,60 50,76 22,60 22,30" fill="#0EA5E9"></polygon>
+                <circle cx="50" cy="45" r="11" fill="#FFFFFF"></circle>
+                <text x="50" y="92" text-anchor="middle" font-family="Manrope, sans-serif" font-weight="700" font-size="14" fill="#171615">Lumo</text>
+              </svg>
+            </div>
+            <button type="button" class="w-full py-1 rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-label-sm font-label hover:border-light-primary dark:hover:border-dark-primary">载入手工编辑</button>
+          </article>
+
+          <!-- Candidate 3 -->
+          <article class="flex flex-col gap-2 p-2.5 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-studio-border hover:border-studio-border-strong">
+            <div class="flex items-center justify-between">
+              <span class="font-mono text-mono-sm text-text-muted">option-03</span>
+              <button type="button" aria-label="收藏方案" class="text-text-muted hover:text-light-primary dark:hover:text-dark-primary"><span class="material-symbols-outlined text-[16px]">favorite_border</span></button>
+            </div>
+            <div class="w-full h-32 rounded-sm checkerboard-thumb flex items-center justify-center">
+              <svg viewBox="0 0 100 100" class="w-24 h-24" aria-hidden="true">
+                <circle cx="42" cy="44" r="20" fill="#38BDF8" fill-opacity="0.85"></circle>
+                <circle cx="58" cy="44" r="20" fill="#EF6551" fill-opacity="0.85"></circle>
+                <text x="50" y="88" text-anchor="middle" font-family="Manrope, sans-serif" font-weight="700" font-size="14" fill="#171615">Lumo</text>
+              </svg>
+            </div>
+            <button type="button" class="w-full py-1 rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-label-sm font-label hover:border-light-primary dark:hover:border-dark-primary">载入手工编辑</button>
+          </article>
+
+          <!-- Candidate 4 -->
+          <article class="flex flex-col gap-2 p-2.5 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-studio-border hover:border-studio-border-strong">
+            <div class="flex items-center justify-between">
+              <span class="font-mono text-mono-sm text-text-muted">option-04</span>
+              <button type="button" aria-label="收藏方案" class="text-text-muted hover:text-light-primary dark:hover:text-dark-primary"><span class="material-symbols-outlined text-[16px]">favorite_border</span></button>
+            </div>
+            <div class="w-full h-32 rounded-sm checkerboard-thumb flex items-center justify-center">
+              <svg viewBox="0 0 100 100" class="w-24 h-24" aria-hidden="true">
+                <rect x="24" y="18" width="52" height="52" rx="26" fill="#6366F1"></rect>
+                <path d="M40 36 V54 H58" stroke="#FFFFFF" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" fill="none"></path>
+                <text x="50" y="88" text-anchor="middle" font-family="Manrope, sans-serif" font-weight="700" font-size="14" fill="#171615">Lumo</text>
+              </svg>
+            </div>
+            <button type="button" class="w-full py-1 rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-label-sm font-label hover:border-light-primary dark:hover:border-dark-primary">载入手工编辑</button>
+          </article>
+
+          <!-- Candidate 5 -->
+          <article class="flex flex-col gap-2 p-2.5 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-studio-border hover:border-studio-border-strong">
+            <div class="flex items-center justify-between">
+              <span class="font-mono text-mono-sm text-text-muted">option-05</span>
+              <button type="button" aria-label="收藏方案" class="text-text-muted hover:text-light-primary dark:hover:text-dark-primary"><span class="material-symbols-outlined text-[16px]">favorite_border</span></button>
+            </div>
+            <div class="w-full h-32 rounded-sm checkerboard-thumb flex items-center justify-center">
+              <svg viewBox="0 0 100 100" class="w-24 h-24" aria-hidden="true">
+                <rect x="22" y="18" width="56" height="50" rx="14" fill="#171615"></rect>
+                <circle cx="50" cy="43" r="14" fill="#FFB95F"></circle>
+                <text x="50" y="88" text-anchor="middle" font-family="Manrope, sans-serif" font-weight="700" font-size="14" fill="#171615">Lumo</text>
+              </svg>
+            </div>
+            <button type="button" class="w-full py-1 rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-label-sm font-label hover:border-light-primary dark:hover:border-dark-primary">载入手工编辑</button>
+          </article>
+
+          <!-- Candidate 6 (Selected!) -->
+          <article class="flex flex-col gap-2 p-2.5 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-primary dark:border-dark-primary">
+            <div class="flex items-center justify-between">
+              <span class="font-mono text-mono-sm text-light-primary dark:text-dark-primary">option-06 · 已选</span>
+              <button type="button" aria-label="已收藏方案" class="text-light-primary dark:text-dark-primary"><span class="material-symbols-outlined text-[16px]" style="font-variation-settings: &#39;FILL&#39; 1;">favorite</span></button>
+            </div>
+            <div class="w-full h-32 rounded-sm checkerboard-thumb flex items-center justify-center">
+              <svg viewBox="0 0 100 100" class="w-24 h-24" aria-hidden="true">
+                <defs>
+                  <linearGradient id="aiOpt6" x1="15%" y1="15%" x2="85%" y2="85%">
+                    <stop offset="0%" stop-color="#A5F3FC"></stop><stop offset="50%" stop-color="#C084FC"></stop><stop offset="100%" stop-color="#EC4899"></stop>
+                  </linearGradient>
+                </defs>
+                <circle cx="50" cy="40" r="24" fill="url(#aiOpt6)"></circle>
+                <path d="M42 35 L35 40 L42 45 M58 35 L65 40 L58 45 M52 32 L48 48" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round" fill="none"></path>
+                <text x="50" y="84" text-anchor="middle" font-family="Manrope, sans-serif" font-weight="700" font-size="16" fill="#171615">Lumo</text>
+              </svg>
+            </div>
+            <button type="button" class="w-full py-1 rounded-xs bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container text-label-sm font-label">载入手工编辑</button>
+          </article>
+
+          <!-- Candidate 7 -->
+          <article class="flex flex-col gap-2 p-2.5 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-studio-border hover:border-studio-border-strong">
+            <div class="flex items-center justify-between">
+              <span class="font-mono text-mono-sm text-text-muted">option-07</span>
+              <button type="button" aria-label="收藏方案" class="text-text-muted hover:text-light-primary dark:hover:text-dark-primary"><span class="material-symbols-outlined text-[16px]">favorite_border</span></button>
+            </div>
+            <div class="w-full h-32 rounded-sm checkerboard-thumb flex items-center justify-center">
+              <svg viewBox="0 0 100 100" class="w-24 h-24" aria-hidden="true">
+                <rect x="22" y="18" width="56" height="50" rx="16" fill="#0F766E"></rect>
+                <path d="M36 44 L50 30 L64 44 L50 58 Z" fill="#FFFFFF"></path>
+                <text x="50" y="88" text-anchor="middle" font-family="Manrope, sans-serif" font-weight="700" font-size="14" fill="#171615">Lumo</text>
+              </svg>
+            </div>
+            <button type="button" class="w-full py-1 rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-label-sm font-label hover:border-light-primary dark:hover:border-dark-primary">载入手工编辑</button>
+          </article>
+
+          <!-- Candidate 8 -->
+          <article class="flex flex-col gap-2 p-2.5 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-studio-border hover:border-studio-border-strong">
+            <div class="flex items-center justify-between">
+              <span class="font-mono text-mono-sm text-text-muted">option-08</span>
+              <button type="button" aria-label="收藏方案" class="text-text-muted hover:text-light-primary dark:hover:text-dark-primary"><span class="material-symbols-outlined text-[16px]">favorite_border</span></button>
+            </div>
+            <div class="w-full h-32 rounded-sm checkerboard-thumb flex items-center justify-center">
+              <svg viewBox="0 0 100 100" class="w-24 h-24" aria-hidden="true">
+                <circle cx="50" cy="42" r="24" fill="#EF6551"></circle>
+                <circle cx="50" cy="42" r="10" fill="#FFFFFF"></circle>
+                <text x="50" y="88" text-anchor="middle" font-family="Manrope, sans-serif" font-weight="700" font-size="14" fill="#171615">Lumo</text>
+              </svg>
+            </div>
+            <button type="button" class="w-full py-1 rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-label-sm font-label hover:border-light-primary dark:hover:border-dark-primary">载入手工编辑</button>
+          </article>
+        </div>
+
+        <!-- Bottom Structured AI Prompt Bar -->
+        <div class="flex items-center justify-between gap-gutter-md px-3 py-2 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-studio-border">
+          <div class="flex items-center gap-2 min-w-0 flex-1">
+            <span class="px-2 py-0.5 rounded-xs bg-light-tertiary-container/25 dark:bg-dark-tertiary-container/25 text-light-tertiary dark:text-dark-tertiary font-label text-label-sm shrink-0">外部模型提示词</span>
+            <p class="font-mono text-mono-sm text-text-muted truncate">Minimalist geometric tech AI logo for &#34;Lumo&#34;, iridescent glass sphere with &lt;/&gt; mark, vector flat silhouette, clean transparent background</p>
+          </div>
+          <button type="button" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-label-sm font-label hover:border-studio-border-strong shrink-0">
+            <span class="material-symbols-outlined text-[14px]" aria-hidden="true">content_copy</span>
+            <span>复制提示词</span>
+          </button>
+        </div>
+
+      </section>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      // Sub-tab switching inside AI 生成 (自动生成 / 生成配方)
+      const tabs = document.querySelectorAll('.ai-tab');
+      const panels = ['ai-panel-auto', 'ai-panel-recipes'];
+      tabs.forEach(tab => {
+        tab.addEventListener('click', () => {
+          const targetId = tab.getAttribute('aria-controls');
+          tabs.forEach(t => {
+            t.setAttribute('aria-selected', 'false');
+            t.classList.remove('bg-light-surface-container-high', 'dark:bg-dark-surface-container-high', 'text-light-on-surface', 'dark:text-dark-on-surface');
+            t.classList.add('text-text-muted');
+          });
+          tab.setAttribute('aria-selected', 'true');
+          tab.classList.add('bg-light-surface-container-high', 'dark:bg-dark-surface-container-high', 'text-light-on-surface', 'dark:text-dark-on-surface');
+          tab.classList.remove('text-text-muted');
+
+          panels.forEach(pid => {
+            const p = document.getElementById(pid);
+            if (!p) return;
+            if (pid === targetId) {
+              p.classList.remove('hidden');
+              p.classList.add('flex');
+            } else {
+              p.classList.add('hidden');
+              p.classList.remove('flex');
+            }
+          });
+        });
+      });
+    })();
+  </script>
+
+
+</body></html>

@@ -1,0 +1,555 @@
+<!DOCTYPE html><html lang="zh-CN" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>解构坊 LogoStudio — 灵感库</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'studio-border': '#2E2C2A',
+        'studio-border-strong': '#423F3C',
+        'text-muted': '#93908E',
+        'guide-cyan': '#38BDF8',
+        'guide-crimson': '#F43F5E',
+        'success': '#34D399',
+        'on-success': '#052E16',
+        'light-primary': '#A83223',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#C94A38',
+        'light-on-primary-container': '#FFFBFF',
+        'light-secondary': '#8D4C42',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FFAC9E',
+        'light-on-secondary-container': '#7A3D34',
+        'light-tertiary': '#825100',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#A36700',
+        'light-on-tertiary-container': '#FFFBFF',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FDF8F6',
+        'light-on-background': '#1C1B1A',
+        'light-surface': '#FDF8F6',
+        'light-surface-dim': '#DDD9D7',
+        'light-surface-bright': '#FDF8F6',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F7F3F0',
+        'light-surface-container': '#F2EDEB',
+        'light-surface-container-high': '#ECE7E5',
+        'light-surface-container-highest': '#E6E2DF',
+        'light-on-surface': '#1C1B1A',
+        'light-surface-variant': '#FDDBD5',
+        'light-on-surface-variant': '#58413D',
+        'light-outline': '#8C716C',
+        'light-outline-variant': '#E0BFBA',
+        'dark-primary': '#FFB4A8',
+        'dark-on-primary': '#680200',
+        'dark-primary-container': '#EF6551',
+        'dark-on-primary-container': '#450100',
+        'dark-secondary': '#FFB4A8',
+        'dark-on-secondary': '#542018',
+        'dark-secondary-container': '#73382F',
+        'dark-on-secondary-container': '#F5A496',
+        'dark-tertiary': '#FFB95F',
+        'dark-on-tertiary': '#472A00',
+        'dark-tertiary-container': '#CA8100',
+        'dark-on-tertiary-container': '#2E1A00',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#141312',
+        'dark-on-background': '#E6E2DF',
+        'dark-surface': '#141312',
+        'dark-surface-dim': '#141312',
+        'dark-surface-bright': '#3A3938',
+        'dark-surface-container-lowest': '#0F0E0D',
+        'dark-surface-container-low': '#1C1B1A',
+        'dark-surface-container': '#211F1E',
+        'dark-surface-container-high': '#2B2A29',
+        'dark-surface-container-highest': '#363433',
+        'dark-on-surface': '#E6E2DF',
+        'dark-surface-variant': '#58413D',
+        'dark-on-surface-variant': '#E0BFBA',
+        'dark-outline': '#A78A85',
+        'dark-outline-variant': '#58413D',
+      },
+      borderRadius: {
+        'xs': '4px',
+        'sm': '6px',
+        'DEFAULT': '6px',
+        'md': '8px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'panel-pad': '12px',
+        'stage-pad': '12px',
+      },
+      fontFamily: {
+        'display': ['"Manrope"', 'sans-serif'],
+        'headline': ['"Manrope"', 'sans-serif'],
+        'title': ['"Manrope"', 'sans-serif'],
+        'body': ['"Geist"', 'sans-serif'],
+        'label': ['"Geist"', 'sans-serif'],
+        'mono': ['"Geist Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-sm': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    .checkerboard-canvas {
+      background-color: #E6E2DF;
+      background-image:
+        linear-gradient(45deg, #D5D0CC 25%, transparent 25%),
+        linear-gradient(-45deg, #D5D0CC 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #D5D0CC 75%),
+        linear-gradient(-45deg, transparent 75%, #D5D0CC 75%);
+      background-size: 16px 16px;
+      background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+    }
+    .checkerboard-thumb {
+      background-color: #E6E2DF;
+      background-image:
+        linear-gradient(45deg, #D5D0CC 25%, transparent 25%),
+        linear-gradient(-45deg, #D5D0CC 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #D5D0CC 75%),
+        linear-gradient(-45deg, transparent 75%, #D5D0CC 75%);
+      background-size: 10px 10px;
+      background-position: 0 0, 0 5px, 5px -5px, -5px 0;
+    }
+  </style>
+</head>
+<body class="min-h-[1024px] bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest text-light-on-surface dark:text-dark-on-surface font-body antialiased select-none" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+  <div class="min-h-[1024px] flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Top Windows Title & Module Bar (Identical Shell to 手工设计) -->
+    <header class="flex flex-col bg-light-surface-container-low dark:bg-dark-surface-container-low border-b border-studio-border">
+      <!-- Row 1: App Brand, 3-Module Switcher, File Actions & Windows Chrome -->
+      <div class="flex items-center justify-between gap-gutter-md px-gutter-md py-1.5 border-b border-studio-border">
+        <div class="flex items-center gap-gutter-md">
+          <div class="flex items-center gap-2">
+            <div class="w-6 h-6 rounded-xs bg-light-primary-container dark:bg-dark-primary-container flex items-center justify-center text-light-on-primary-container dark:text-dark-on-primary-container">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">flare</span>
+            </div>
+            <span data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface whitespace-nowrap">解构坊 LogoStudio</span>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-text-muted tabular-nums">v0.4.1</span>
+          </div>
+
+          <div class="h-4 w-px bg-studio-border"></div>
+
+          <label class="flex items-center gap-1.5 px-2 py-0.5 rounded-xs bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-studio-border focus-within:border-light-primary dark:focus-within:border-dark-primary">
+            <span class="material-symbols-outlined text-[14px] text-text-muted" aria-hidden="true">folder_open</span>
+            <input type="text" value="Lumo" aria-label="项目名称" class="w-20 bg-transparent border-0 p-0 text-label-md font-label text-light-on-surface dark:text-dark-on-surface focus:ring-0">
+          </label>
+        </div>
+
+        <!-- Primary 3-Module Switcher (灵感库 Active) -->
+        <nav aria-label="核心功能模块">
+          <div data-component-id="tabs-with-icon" data-component-type="tabs" data-component-variant="with-icon" role="tablist" class="inline-flex items-center gap-1 p-0.5 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-studio-border">
+            <button role="tab" aria-selected="false" type="button" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xs text-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[15px]" aria-hidden="true">draw</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md whitespace-nowrap">手工设计</span>
+            </button>
+            <button role="tab" aria-selected="false" type="button" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xs text-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[15px]" aria-hidden="true">auto_awesome</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md whitespace-nowrap">AI 生成</span>
+            </button>
+            <button role="tab" aria-selected="true" type="button" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xs bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[15px]" aria-hidden="true">auto_stories</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md whitespace-nowrap">灵感库</span>
+            </button>
+          </div>
+        </nav>
+
+        <!-- File Actions + Windows Chrome -->
+        <div class="flex items-center gap-gutter-sm">
+          <div class="flex items-center gap-1.5">
+            <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="px-2.5 py-1 rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-label-sm font-label text-light-on-surface dark:text-dark-on-surface hover:border-studio-border-strong whitespace-nowrap">
+              <span data-design-text-token="label-sm">新建</span>
+            </button>
+            <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="px-2.5 py-1 rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-label-sm font-label text-light-on-surface dark:text-dark-on-surface hover:border-studio-border-strong whitespace-nowrap">
+              <span data-design-text-token="label-sm">打开</span>
+            </button>
+            <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="px-2.5 py-1 rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-label-sm font-label text-light-on-surface dark:text-dark-on-surface hover:border-studio-border-strong whitespace-nowrap">
+              <span data-design-text-token="label-sm">保存</span>
+            </button>
+            <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center gap-1 px-3 py-1 rounded-xs bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container hover:opacity-90 whitespace-nowrap">
+              <span data-design-text-token="label-md" class="font-label text-label-md">导出</span>
+              <span class="material-symbols-outlined text-[14px]" aria-hidden="true">expand_more</span>
+            </button>
+          </div>
+
+          <div class="flex items-center gap-1 pl-2 border-l border-studio-border text-text-muted">
+            <button type="button" aria-label="最小化" class="w-6 h-6 rounded-xs flex items-center justify-center hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high">
+              <span class="material-symbols-outlined text-[14px]" aria-hidden="true">minimize</span>
+            </button>
+            <button type="button" aria-label="最大化" class="w-6 h-6 rounded-xs flex items-center justify-center hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high">
+              <span class="material-symbols-outlined text-[13px]" aria-hidden="true">crop_square</span>
+            </button>
+            <button type="button" aria-label="关闭窗口" class="w-6 h-6 rounded-xs flex items-center justify-center hover:bg-light-error-container dark:hover:bg-dark-error-container hover:text-light-on-error-container dark:hover:text-dark-on-error-container">
+              <span class="material-symbols-outlined text-[14px]" aria-hidden="true">close</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Full-Stage Inspiration Library -->
+    <main class="flex-1 flex flex-col gap-gutter-lg px-gutter-xl py-gutter-lg max-w-[1360px] w-full mx-auto">
+
+      <!-- Library Sub-Nav + Search + Filter Bar -->
+      <section aria-label="灵感库导航与筛选" class="flex flex-col gap-gutter-md p-gutter-md rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-studio-border">
+        <div class="flex flex-wrap items-center justify-between gap-gutter-md">
+          <!-- Sub-tabs: 模板 / 灵感案例 / 规范库 / 展示 -->
+          <div role="tablist" aria-label="灵感库分类" class="inline-flex items-center gap-1 p-0.5 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-studio-border">
+            <button role="tab" id="lib-tab-templates" aria-selected="true" aria-controls="lib-panel-templates" type="button" class="lib-tab px-3.5 py-1 rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface text-label-md font-label whitespace-nowrap">模板</button>
+            <button role="tab" id="lib-tab-cases" aria-selected="false" aria-controls="lib-panel-cases" type="button" class="lib-tab px-3.5 py-1 rounded-xs text-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface text-label-md font-label whitespace-nowrap">灵感案例</button>
+            <button role="tab" id="lib-tab-specs" aria-selected="false" aria-controls="lib-panel-specs" type="button" class="lib-tab px-3.5 py-1 rounded-xs text-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface text-label-md font-label whitespace-nowrap">规范库</button>
+            <button role="tab" id="lib-tab-showcase" aria-selected="false" aria-controls="lib-panel-showcase" type="button" class="lib-tab px-3.5 py-1 rounded-xs text-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface text-label-md font-label whitespace-nowrap">展示</button>
+          </div>
+
+          <!-- Search Input -->
+          <label data-component-id="input-field-icon" data-component-type="input-field" data-component-variant="with-icon" class="relative flex items-center w-80">
+            <span class="sr-only">搜索灵感库</span>
+            <span aria-hidden="true" class="material-symbols-outlined text-[16px] text-text-muted absolute left-3 pointer-events-none">search</span>
+            <input type="search" placeholder="搜索 63 个原创模板、案例或规范..." class="w-full pl-9 pr-3 py-1.5 rounded-sm bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-studio-border text-body-sm text-light-on-surface dark:text-dark-on-surface placeholder:text-text-muted focus:border-light-primary dark:focus:border-dark-primary focus:ring-0">
+          </label>
+        </div>
+
+        <!-- Curated Category Chips -->
+        <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-studio-border" id="template-filters">
+          <button type="button" class="filter-chip px-2.5 py-1 rounded-full bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container text-label-sm font-label whitespace-nowrap">全部</button>
+          <button type="button" class="filter-chip px-2.5 py-1 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface text-label-sm font-label whitespace-nowrap">AI 工具</button>
+          <button type="button" class="filter-chip px-2.5 py-1 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface text-label-sm font-label whitespace-nowrap">科技AI</button>
+          <button type="button" class="filter-chip px-2.5 py-1 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface text-label-sm font-label whitespace-nowrap">极简线条</button>
+          <button type="button" class="filter-chip px-2.5 py-1 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface text-label-sm font-label whitespace-nowrap">渐变有机</button>
+          <button type="button" class="filter-chip px-2.5 py-1 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface text-label-sm font-label whitespace-nowrap">字母标志</button>
+          <button type="button" class="filter-chip px-2.5 py-1 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface text-label-sm font-label whitespace-nowrap">IP 吉祥物</button>
+          <button type="button" class="filter-chip px-2.5 py-1 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface text-label-sm font-label whitespace-nowrap">几何抽象</button>
+          <button type="button" class="px-2.5 py-1 rounded-full bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-studio-border text-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface text-label-sm font-label whitespace-nowrap">展开全部 28 类 ▾</button>
+        </div>
+      </section>
+
+      <!-- Tab 1: 模板 (Active by default) -->
+      <div id="lib-panel-templates" role="tabpanel" aria-labelledby="lib-tab-templates" class="flex flex-col gap-gutter-lg">
+
+        <!-- 最近工程 -->
+        <section class="flex flex-col gap-gutter-sm">
+          <div class="flex items-center justify-between">
+            <h2 data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface">最近工程</h2>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-text-muted">2 个本地工程</span>
+          </div>
+          <div class="grid grid-cols-4 gap-gutter-md">
+            <article class="flex items-center gap-gutter-md p-3 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-primary/60 dark:border-dark-primary/60">
+              <div class="w-16 h-16 rounded-md checkerboard-thumb flex items-center justify-center shrink-0 overflow-hidden border border-studio-border">
+                <svg viewBox="0 0 80 80" class="w-14 h-14" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="thumbLumo" x1="0%" y1="0%" x2="100%" y2="100%">
+                      <stop offset="0%" stop-color="#A5F3FC"></stop><stop offset="50%" stop-color="#C084FC"></stop><stop offset="100%" stop-color="#EC4899"></stop>
+                    </linearGradient>
+                  </defs>
+                  <circle cx="40" cy="30" r="20" fill="url(#thumbLumo)"></circle>
+                  <path d="M33 25 L27 30 L33 35 M47 25 L53 30 L47 35 M42 23 L38 37" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" fill="none"></path>
+                  <text x="40" y="68" text-anchor="middle" font-family="Manrope, sans-serif" font-weight="700" font-size="16" fill="#171615">Lumo</text>
+                </svg>
+              </div>
+              <div class="flex flex-col gap-1 min-w-0 flex-1">
+                <h3 data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface">Lumo</h3>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-text-muted">Logo 标志 · 3 图层</p>
+                <button type="button" class="mt-1 self-start px-2.5 py-0.5 rounded-xs bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container text-label-sm font-label">继续编辑</button>
+              </div>
+            </article>
+
+            <article class="flex items-center gap-gutter-md p-3 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-studio-border hover:border-studio-border-strong transition-colors duration-state-change">
+              <div class="w-16 h-16 rounded-md bg-light-surface-container-high dark:bg-dark-surface-container-high flex items-center justify-center shrink-0 border border-studio-border">
+                <svg viewBox="0 0 80 80" class="w-14 h-14" aria-hidden="true">
+                  <rect x="18" y="18" width="44" height="28" rx="6" fill="#FDBA74" transform="rotate(-8 40 32)"></rect>
+                  <rect x="16" y="28" width="48" height="32" rx="7" fill="#3B82F6"></rect>
+                  <circle cx="54" cy="44" r="4" fill="#FFFFFF"></circle>
+                </svg>
+              </div>
+              <div class="flex flex-col gap-1 min-w-0 flex-1">
+                <h3 data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface">卡片钱包</h3>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-text-muted">App 图标 · 4 图层</p>
+                <button type="button" class="mt-1 self-start px-2.5 py-0.5 rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-label-sm font-label text-light-on-surface dark:text-dark-on-surface">载入画布</button>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <!-- 原创模板网格 -->
+        <section class="flex flex-col gap-gutter-sm">
+          <div class="flex items-center justify-between">
+            <h2 data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface">原创矢量模板</h2>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-text-muted">63 个原创模板，点选载入为可编辑图层，改名或换色即可二次设计</p>
+          </div>
+
+          <div class="grid grid-cols-4 gap-gutter-md">
+            <article class="flex flex-col gap-2.5 p-3 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-studio-border hover:border-light-primary dark:hover:border-dark-primary transition-colors duration-state-change">
+              <div class="w-full h-36 rounded-md bg-light-surface-container-high dark:bg-dark-surface-container-high flex items-center justify-center">
+                <svg viewBox="0 0 80 80" class="w-24 h-24" aria-hidden="true">
+                  <rect x="14" y="14" width="52" height="52" rx="14" fill="#8B5CF6"></rect>
+                  <rect x="20" y="14" width="40" height="12" rx="4" fill="#6D28D9"></rect>
+                  <circle cx="32" cy="44" r="4" fill="#FFFFFF"></circle><circle cx="48" cy="44" r="4" fill="#FFFFFF"></circle>
+                  <path d="M35 54 Q40 58 45 54" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" fill="none"></path>
+                </svg>
+              </div>
+              <div class="flex items-center justify-between gap-2">
+                <div>
+                  <h3 data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">紫色大眼 IP</h3>
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-text-muted">IP 吉祥物 · 5 图层</p>
+                </div>
+                <button type="button" class="px-2.5 py-1 rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-label-sm font-label hover:border-light-primary dark:hover:border-dark-primary">使用模板</button>
+              </div>
+            </article>
+
+            <article class="flex flex-col gap-2.5 p-3 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-studio-border hover:border-light-primary dark:hover:border-dark-primary transition-colors duration-state-change">
+              <div class="w-full h-36 rounded-md bg-light-surface-container-high dark:bg-dark-surface-container-high flex items-center justify-center">
+                <svg viewBox="0 0 80 80" class="w-24 h-24" aria-hidden="true">
+                  <circle cx="40" cy="42" r="24" fill="#1C1B1A" stroke="#38BDF8" stroke-width="2"></circle>
+                  <polygon points="22,26 28,16 34,26" fill="#1C1B1A"></polygon><polygon points="46,26 52,16 58,26" fill="#1C1B1A"></polygon>
+                  <circle cx="32" cy="42" r="3.5" fill="#FFFFFF"></circle><circle cx="48" cy="42" r="3.5" fill="#FFFFFF"></circle>
+                  <path d="M36 50 Q40 53 44 50" stroke="#FFB4A8" stroke-width="2" stroke-linecap="round" fill="none"></path>
+                </svg>
+              </div>
+              <div class="flex items-center justify-between gap-2">
+                <div>
+                  <h3 data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">黑猫拟态</h3>
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-text-muted">极简角色 · 6 图层</p>
+                </div>
+                <button type="button" class="px-2.5 py-1 rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-label-sm font-label hover:border-light-primary dark:hover:border-dark-primary">使用模板</button>
+              </div>
+            </article>
+
+            <article class="flex flex-col gap-2.5 p-3 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-studio-border hover:border-light-primary dark:hover:border-dark-primary transition-colors duration-state-change">
+              <div class="w-full h-36 rounded-md bg-light-surface-container-high dark:bg-dark-surface-container-high flex items-center justify-center">
+                <svg viewBox="0 0 80 80" class="w-24 h-24" aria-hidden="true">
+                  <rect x="16" y="16" width="48" height="48" rx="12" fill="#EF6551"></rect>
+                  <circle cx="40" cy="40" r="14" fill="none" stroke="#FFFFFF" stroke-width="5"></circle>
+                  <circle cx="40" cy="40" r="4" fill="#FFFFFF"></circle>
+                </svg>
+              </div>
+              <div class="flex items-center justify-between gap-2">
+                <div>
+                  <h3 data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">极简靶心</h3>
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-text-muted">极简线条 · 3 图层</p>
+                </div>
+                <button type="button" class="px-2.5 py-1 rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-label-sm font-label hover:border-light-primary dark:hover:border-dark-primary">使用模板</button>
+              </div>
+            </article>
+
+            <article class="flex flex-col gap-2.5 p-3 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-studio-border hover:border-light-primary dark:hover:border-dark-primary transition-colors duration-state-change">
+              <div class="w-full h-36 rounded-md bg-light-surface-container-high dark:bg-dark-surface-container-high flex items-center justify-center">
+                <svg viewBox="0 0 80 80" class="w-24 h-24" aria-hidden="true">
+                  <rect x="16" y="16" width="48" height="48" rx="12" fill="#0F766E"></rect>
+                  <path d="M28 50 L40 24 L52 50 M33 42 L47 42" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" fill="none"></path>
+                </svg>
+              </div>
+              <div class="flex items-center justify-between gap-2">
+                <div>
+                  <h3 data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">几何字标 A</h3>
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-text-muted">字母标志 · 2 图层</p>
+                </div>
+                <button type="button" class="px-2.5 py-1 rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-label-sm font-label hover:border-light-primary dark:hover:border-dark-primary">使用模板</button>
+              </div>
+            </article>
+          </div>
+        </section>
+      </div>
+
+      <!-- Tab 2: 灵感案例 (hidden by default) -->
+      <div id="lib-panel-cases" role="tabpanel" aria-labelledby="lib-tab-cases" class="hidden grid-cols-2 gap-gutter-md">
+        <article class="p-4 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-studio-border flex flex-col gap-3">
+          <div class="flex items-start gap-3">
+            <div class="w-16 h-16 rounded-md bg-light-primary-container/20 dark:bg-dark-primary-container/20 border border-studio-border shrink-0 flex items-center justify-center">
+              <span class="material-symbols-outlined text-[28px] text-light-primary dark:text-dark-primary" aria-hidden="true">photo_camera</span>
+            </div>
+            <div class="min-w-0 flex-1">
+              <h3 class="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface">Rockshot App Icon · Kubai 枯白</h3>
+              <p class="font-body text-body-sm text-text-muted mt-1">摄影类图标的概念变体组，先出多版再收敛（单一强标记 / 大留白 / rim light）。</p>
+            </div>
+          </div>
+          <div class="flex items-center justify-between pt-2 border-t border-studio-border">
+            <div class="flex items-center gap-1.5">
+              <span class="px-2 py-0.5 rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high text-label-sm font-label text-text-muted">作者案例</span>
+              <span class="px-2 py-0.5 rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high text-label-sm font-label text-text-muted">摄影拟物</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button type="button" class="px-2.5 py-1 rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-label-sm font-label">应用配色</button>
+              <button type="button" class="px-2.5 py-1 rounded-xs bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container text-label-sm font-label">以此生成</button>
+            </div>
+          </div>
+        </article>
+
+        <article class="p-4 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-studio-border flex flex-col gap-3">
+          <div class="flex items-start gap-3">
+            <div class="w-16 h-16 rounded-md bg-light-tertiary-container/20 dark:bg-dark-tertiary-container/20 border border-studio-border shrink-0 flex items-center justify-center">
+              <span class="material-symbols-outlined text-[28px] text-light-tertiary dark:text-dark-tertiary" aria-hidden="true">font_download</span>
+            </div>
+            <div class="min-w-0 flex-1">
+              <h3 class="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface">Tutti Logo · Kubai 枯白</h3>
+              <p class="font-body text-body-sm text-text-muted mt-1">字标型 Logo，靠字形本身建立品牌记忆点与几何辨识度。</p>
+            </div>
+          </div>
+          <div class="flex items-center justify-between pt-2 border-t border-studio-border">
+            <div class="flex items-center gap-1.5">
+              <span class="px-2 py-0.5 rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high text-label-sm font-label text-text-muted">字标</span>
+              <span class="px-2 py-0.5 rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high text-label-sm font-label text-text-muted">品牌</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button type="button" class="px-2.5 py-1 rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-label-sm font-label">应用配色</button>
+              <button type="button" class="px-2.5 py-1 rounded-xs bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container text-label-sm font-label">以此生成</button>
+            </div>
+          </div>
+        </article>
+      </div>
+
+      <!-- Tab 3: 规范库 (hidden by default) -->
+      <div id="lib-panel-specs" role="tabpanel" aria-labelledby="lib-tab-specs" class="hidden grid-cols-2 gap-gutter-md">
+        <article class="p-4 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-primary/60 dark:border-dark-primary/60 flex flex-col gap-3">
+          <div>
+            <h3 class="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface">Apple Human Interface Guidelines</h3>
+            <p class="font-body text-body-sm text-text-muted mt-0.5">Apple · iOS/macOS 平台规范总纲</p>
+          </div>
+          <dl class="grid grid-cols-[72px_1fr] gap-y-1.5 text-body-sm border-t border-studio-border pt-2.5">
+            <dt class="text-text-muted">栅格</dt><dd class="font-mono text-mono-sm">8pt 基准</dd>
+            <dt class="text-text-muted">间距</dt><dd class="font-mono text-mono-sm">4/8/12/16/20/24</dd>
+            <dt class="text-text-muted">图标网格</dt><dd class="font-mono text-mono-sm">1024 母版</dd>
+            <dt class="text-text-muted">安全区</dt><dd>内容内缩，避开圆角裁切</dd>
+          </dl>
+          <div class="flex items-center gap-2 pt-1">
+            <button type="button" class="px-3 py-1 rounded-xs bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container text-label-sm font-label">应用此规范</button>
+            <button type="button" class="px-3 py-1 rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-label-sm font-label">规范详情</button>
+          </div>
+        </article>
+
+        <article class="p-4 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-studio-border flex flex-col gap-3">
+          <div>
+            <h3 class="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface">Apple App Icon / Icon Composer</h3>
+            <p class="font-body text-body-sm text-text-muted mt-0.5">Apple · 图标规范与 Liquid Glass 分层</p>
+          </div>
+          <dl class="grid grid-cols-[72px_1fr] gap-y-1.5 text-body-sm border-t border-studio-border pt-2.5">
+            <dt class="text-text-muted">画布</dt><dd class="font-mono text-mono-sm">1024 满幅母版不烘焙圆角</dd>
+            <dt class="text-text-muted">外观</dt><dd class="font-mono text-mono-sm">Default / Dark / Clear / Tinted</dd>
+          </dl>
+          <div class="flex items-center gap-2 pt-1">
+            <button type="button" class="px-3 py-1 rounded-xs bg-light-surface-container-high dark:bg-dark-surface-container-high border border-studio-border text-label-sm font-label">应用此规范</button>
+          </div>
+        </article>
+      </div>
+
+      <!-- Tab 4: 展示 (hidden by default) -->
+      <div id="lib-panel-showcase" role="tabpanel" aria-labelledby="lib-tab-showcase" class="hidden grid-cols-3 gap-gutter-md">
+        <article class="p-4 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-studio-border">
+          <h3 class="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface">品牌提案展示板</h3>
+          <p class="font-body text-body-sm text-text-muted mt-1">一键导出多场景 Mockup 与品牌规范说明页。</p>
+        </article>
+      </div>
+
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      // Sub-tab switching inside 灵感库
+      const tabs = document.querySelectorAll('.lib-tab');
+      const panels = ['lib-panel-templates', 'lib-panel-cases', 'lib-panel-specs', 'lib-panel-showcase'];
+      tabs.forEach(tab => {
+        tab.addEventListener('click', () => {
+          const targetId = tab.getAttribute('aria-controls');
+          tabs.forEach(t => {
+            t.setAttribute('aria-selected', 'false');
+            t.classList.remove('bg-light-surface-container-high', 'dark:bg-dark-surface-container-high', 'text-light-on-surface', 'dark:text-dark-on-surface');
+            t.classList.add('text-text-muted');
+          });
+          tab.setAttribute('aria-selected', 'true');
+          tab.classList.add('bg-light-surface-container-high', 'dark:bg-dark-surface-container-high', 'text-light-on-surface', 'dark:text-dark-on-surface');
+          tab.classList.remove('text-text-muted');
+
+          panels.forEach(pid => {
+            const p = document.getElementById(pid);
+            if (!p) return;
+            if (pid === targetId) {
+              p.classList.remove('hidden');
+              p.classList.add(pid === 'lib-panel-templates' ? 'flex' : 'grid');
+            } else {
+              p.classList.add('hidden');
+              p.classList.remove('flex', 'grid');
+            }
+          });
+        });
+      });
+
+      // Filter chip selection
+      const chips = document.querySelectorAll('.filter-chip');
+      chips.forEach(chip => {
+        chip.addEventListener('click', () => {
+          chips.forEach(c => {
+            c.classList.remove('bg-light-primary-container', 'dark:bg-dark-primary-container', 'text-light-on-primary-container', 'dark:text-dark-on-primary-container');
+            c.classList.add('bg-light-surface-container-high', 'dark:bg-dark-surface-container-high', 'border', 'border-studio-border', 'text-text-muted');
+          });
+          chip.classList.add('bg-light-primary-container', 'dark:bg-dark-primary-container', 'text-light-on-primary-container', 'dark:text-dark-on-primary-container');
+          chip.classList.remove('bg-light-surface-container-high', 'dark:bg-dark-surface-container-high', 'border', 'border-studio-border', 'text-text-muted');
+        });
+      });
+    })();
+  </script>
+
+
+</body></html>
