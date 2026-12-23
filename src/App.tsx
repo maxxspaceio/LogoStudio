@@ -35,6 +35,7 @@ import { buildShowcaseHtml } from './showcase.ts';
 import { download, svgToPng } from './icon.ts';
 import type { DesignSystemSeed } from './designSystems.ts';
 import { ColorField, LayerProps, SliderField } from './panels.tsx';
+import { WindowControls } from './titlebar.tsx';
 // 重型左面板按需加载（连同 generator/inspiration/designSystems 等拆出主包）
 const AutoPanel = lazy(() => import('./panelsLazy.tsx').then((m) => ({ default: m.AutoPanel })));
 const RecipePanel = lazy(() => import('./panelsLazy.tsx').then((m) => ({ default: m.RecipePanel })));
@@ -104,6 +105,7 @@ export default function App() {
   const [wireframe, setWireframe] = useState(false);
   const [snapGrid, setSnapGrid] = useState(false);
   const [showRulers, setShowRulers] = useState(true);
+  const [boardOffset, setBoardOffset] = useState({ x: 0, y: 0, wellW: 0, wellH: 0 });
   const [symmetry, setSymmetry] = useState<'off' | 'vertical' | 'horizontal'>('off');
   const [smartLines, setSmartLines] = useState<{ x?: number; y?: number }>({});
   const [helpOpen, setHelpOpen] = useState(false);
@@ -168,6 +170,8 @@ export default function App() {
   const [safeInset, setSafeInset] = useState(0.1);
   const [showSafe, setShowSafe] = useState(true);
   const [tplCat, setTplCat] = useState('全部');
+  const [tplQuery, setTplQuery] = useState('');
+  const [tplDetailId, setTplDetailId] = useState<string | null>(null);
   const [glyphQuery, setGlyphQuery] = useState('');
   const [elementQuery, setElementQuery] = useState('');
   const [elementCat, setElementCat] = useState('全部');
@@ -1359,10 +1363,11 @@ export default function App() {
       const text = e.clipboardData?.getData('text') ?? '';
       if (text.includes('<svg')) importSvgText(text, '剪贴板');
     };
+    if (moduleId !== 'manual') return;
     window.addEventListener('paste', onPaste);
     return () => window.removeEventListener('paste', onPaste);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [moduleId]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
@@ -1376,6 +1381,10 @@ export default function App() {
       }
       if (typing) return; // 输入框内保留原生文本撤销/编辑快捷键
       if (helpOpen || guidelinesPreview || sheetPreview) return; // 模态打开时后台快捷键不生效
+      if (moduleId !== 'manual') { // AI/灵感模块不吃手工快捷键（工具/删图层/构造层等）
+        if (e.key === '?' && !mod) setHelpOpen(true);
+        return;
+      }
       if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
       if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); saveRef.current?.(); return; }
       if (mod && e.key.toLowerCase() === 'o') { e.preventDefault(); fileRef.current?.click(); return; }
@@ -1470,7 +1479,7 @@ export default function App() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedIds, selectedAnchor, tool, penDraft, helpOpen, guidelinesPreview, sheetPreview, exportOpen, viewOpen]);
+  }, [selectedIds, selectedAnchor, tool, penDraft, helpOpen, guidelinesPreview, sheetPreview, exportOpen, viewOpen, moduleId]);
 
   /* 演示场景（?demo=...，截图与验收用） */
   const demoDoneRef = useRef(false);
@@ -1617,6 +1626,24 @@ export default function App() {
     return () => window.removeEventListener('resize', onResize);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project.mode]);
+  // 标尺贴画布井边缘：测量画板相对画布井的偏移，刻度映射画板坐标（随 pan/zoom 移动）
+  useEffect(() => {
+    const measure = () => {
+      const center = centerRef.current; const board = boardRef.current;
+      if (!center || !board) return;
+      const cr = center.getBoundingClientRect(); const br = board.getBoundingClientRect();
+      const dock = center.querySelector('.preview-strip')?.getBoundingClientRect().height ?? 0;
+      const next = { x: br.left - cr.left, y: br.top - cr.top, wellW: cr.width, wellH: cr.height - dock };
+      setBoardOffset((prev) => (Math.abs(prev.x - next.x) > 0.5 || Math.abs(prev.y - next.y) > 0.5
+        || Math.abs(prev.wellW - next.wellW) > 0.5 || Math.abs(prev.wellH - next.wellH) > 0.5) ? next : prev);
+    };
+    measure();
+    const ro = typeof ResizeObserver !== 'undefined' && centerRef.current
+      ? new ResizeObserver(measure) : null;
+    if (centerRef.current) ro?.observe(centerRef.current);
+    window.addEventListener('resize', measure);
+    return () => { ro?.disconnect(); window.removeEventListener('resize', measure); };
+  }, [zoom, pan, project.mode, moduleId, showRulers]);
   useEffect(() => {
     if (!exportOpen && !viewOpen) return;
     const onDoc = (e: MouseEvent) => {
@@ -1834,7 +1861,9 @@ export default function App() {
   const filteredElements = elements.filter((e) =>
     (elementCat === '全部' || e.category === elementCat) &&
     (!elementQuery.trim() || e.zh.includes(elementQuery.trim()) || e.en.toLowerCase().includes(elementQuery.trim().toLowerCase())));
-  const filteredTemplates = templates.filter((t) => tplCat === '全部' || t.category === tplCat);
+  const filteredTemplates = templates.filter((t) =>
+    (tplCat === '全部' || t.category === tplCat)
+    && (!tplQuery.trim() || `${t.name} ${t.category}`.toLowerCase().includes(tplQuery.trim().toLowerCase())));
   const layerQueryNorm = layerQuery.trim().toLowerCase();
   const visibleLayerRows = [...project.layers].reverse().filter((l) =>
     !layerQueryNorm || l.name.toLowerCase().includes(layerQueryNorm) || l.type.toLowerCase().includes(layerQueryNorm));
@@ -1844,20 +1873,23 @@ export default function App() {
   return (
     <div className="app">
       <header className="toolbar">
-        <div className="toolbar-row">
-        <div className="brand">
-          <img className="brand-mark" src="/brand-mark.svg" alt="" aria-hidden />
-          <div><strong>解构坊 LogoStudio</strong><small>v0.5.1</small></div>
+        <div className="toolbar-row titlebar" data-tauri-drag-region>
+        <div className="brand" data-tauri-drag-region>
+          <img className="brand-mark" src="brand-mark.svg" alt="" aria-hidden />
+          <div><strong>解构坊 LogoStudio</strong><small>v0.6.0</small></div>
         </div>
-        {dirtyTick && <span className="dirty-dot" title="有未导出保存的修改（自动保存已生效）" aria-label="未保存修改" />}
-        <input className="project-name" value={project.name} aria-label="工程名"
-          onChange={(e) => mutate((p) => { p.name = e.target.value; }, 'rename-project')} />
+        {moduleId === 'manual' && dirtyTick && <span className="dirty-dot" title="有未导出保存的修改（自动保存已生效）" aria-label="未保存修改" />}
+        {moduleId === 'manual' && (
+          <input className="project-name" value={project.name} aria-label="工程名"
+            onChange={(e) => mutate((p) => { p.name = e.target.value; }, 'rename-project')} />
+        )}
         <div className="module-seg" role="tablist" aria-label="三大模块">
             {MODULES.map((m) => (
               <button key={m.id} role="tab" aria-selected={moduleId === m.id} title={m.hint}
                 className={moduleId === m.id ? 'on' : ''} onClick={() => switchModule(m.id)}>{m.label}</button>
             ))}
           </div>
+        {moduleId === 'manual' && (<>
         <button className="btn" title="新建空白工程（App 图标画板）" onClick={() => {
           if (!confirmOverwrite('新建空白工程')) return;
           const blank = cloneProject(templates[0].project);
@@ -1905,7 +1937,11 @@ export default function App() {
             </div>
           )}
         </div>
+        </>)}
+        {moduleId !== 'manual' && <span className="titlebar-spacer" data-tauri-drag-region />}
+        <WindowControls getDirty={() => dirtyRef.current} />
         </div>
+        {moduleId === 'manual' && (
         <div className="toolbar-row">
         <div className="seg compact" title="画板模式">
           {(Object.keys(ARTBOARDS) as Project['mode'][]).map((m) => (
@@ -1968,9 +2004,11 @@ export default function App() {
         </div>
         <button className="btn" title="快捷键表（?）" onClick={() => setHelpOpen(true)}>快捷键</button>
         </div>
+        )}
       </header>
 
-      <div className="workspace with-rail">
+      <div className={`workspace module-${moduleId}${moduleId === 'manual' ? ' with-rail' : ''}`}>
+        {moduleId === 'manual' && (<>
         {(
           <nav className="tool-rail" aria-label="工具轨">
             <button className={tool === 'select' ? 'rail-btn on' : 'rail-btn'} title="选择 V：点选/Shift 多选/拖框"
@@ -1994,39 +2032,6 @@ export default function App() {
             ))}
           </nav>
           <div className="panel-body">
-            {visitedTabsAll.includes('recipes') && <div hidden={leftTab !== 'recipes'}><Suspense fallback={<p className="hint">面板加载中…</p>}><RecipePanel key={recipeOpenId ?? 'default'} flash={flash} hint={recipeHint} initialOpenId={recipeOpenId} onUseLocal={() => goTab('auto')} /></Suspense></div>}
-            {visitedTabsAll.includes('auto') && <div hidden={leftTab !== 'auto'}><Suspense fallback={<p className="hint">面板加载中…</p>}><AutoPanel onLoad={loadProject} flash={flash} onMarkSelected={(id) => mutate((p) => { p.selectedOption = id; })} /></Suspense></div>}
-            {leftTab === 'templates' && (
-              <>
-                {recent.length > 0 && <>
-                  <h3>最近工程</h3>
-                  <div className="tpl-grid">{recent.map((r, i) => (
-                    <button key={i} className="tpl-card" title={`打开最近工程「${r.name}」`}
-                      onClick={() => loadProject(r)}>
-                      <span className={`tpl-thumb${r.bg.transparent ? ' checker' : ''}`}
-                        dangerouslySetInnerHTML={{ __html: serializeProject(r, 160) }} />
-                      <span className="tpl-name">{r.name}</span>
-                      <span className="tpl-cat">{ARTBOARDS[r.mode].label} · {r.layers.length} 图层</span>
-                    </button>
-                  ))}</div>
-                </>}
-                <div className="chips">{templateCategories.map((c) => (
-                  <button key={c} className={tplCat === c ? 'chip on' : 'chip'} onClick={() => setTplCat(c)}>{c}</button>
-                ))}</div>
-                <p className="hint">{templates.length} 个原创模板，点选载入为可编辑图层；改名/换色/换符号即可二次设计。</p>
-                <div className="tpl-grid">
-                  {filteredTemplates.map((t) => (
-                    <button key={t.id} className="tpl-card" title={`${t.name} · ${t.category}`}
-                      onClick={() => loadProject(t.project)}>
-                      <span className={`tpl-thumb${t.project.bg.transparent ? ' checker' : ''}`}
-                        dangerouslySetInnerHTML={{ __html: serializeProject(t.project, 160) }} />
-                      <span className="tpl-name">{t.name}</span>
-                      <span className="tpl-cat">{t.category} · {ARTBOARDS[t.project.mode].label}</span>
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
             {leftTab === 'components' && (
               <>
                 <label className="check-row">
@@ -2323,26 +2328,36 @@ export default function App() {
                 </section>
               </>
             )}
-            {visitedTabsAll.includes('inspiration') && (
-              <div hidden={leftTab !== 'inspiration'}><Suspense fallback={<p className="hint">面板加载中…</p>}><InspirationPanel
-                onApplyPalette={(c1, c2) => { applyPaletteColors(c1, c2); goManual(); }}
-                onApplyStyle={(effectId, paletteIndex) => {
-                  applyEffect(effectId, 'all');
-                  if (paletteIndex !== undefined) applyPalette(paletteIndex, 'all');
-                  goManual();
-                }}
-                onGenerate={(title, recipeId) => { setRecipeHint(title); setRecipeOpenId(recipeId); setModuleId('ai'); goTab('recipes'); }}
-                flash={flash} /></Suspense></div>
-            )}
-            {visitedTabsAll.includes('specs') && <div hidden={leftTab !== 'specs'}><Suspense fallback={<p className="hint">面板加载中…</p>}><SpecPanel onApplyPreset={(seed) => { applySpecPreset(seed); goManual(); }} flash={flash} /></Suspense></div>}
-            {visitedTabsAll.includes('showcase') && <div hidden={leftTab !== 'showcase'}><Suspense fallback={<p className="hint">面板加载中…</p>}><ShowcasePanel project={project} flash={flash}
-              onSheetPreview={() => setSheetPreview(true)} onSheetSvg={exportSheetSvg}
-              onSheetPng={() => void exportSheetPng()} /></Suspense></div>}
           </div>
         </aside>
-
         <main className="center" ref={centerRef}>
-          <div className="canvas-scroll">
+          {showRulers && (() => {
+            const step = [16, 32, 64, 128, 256, 512].find((v) => v * scale >= 56) ?? 512;
+            const ticks = (offset: number, span: number) => {
+              const start = Math.floor((-offset / scale) / step) * step;
+              const end = start + Math.ceil(span / scale / step + 1) * step;
+              return Array.from({ length: Math.max(0, Math.floor((end - start) / step) + 1) }, (_, i) => start + i * step);
+            };
+            return (<>
+              <div className="ruler-corner" title="标尺（视图菜单可隐藏）" />
+              <div className="ruler ruler-x" title="从标尺向下拖出横构造线"
+                style={{ backgroundSize: `${(step / 4) * scale}px 100%`, backgroundPosition: `${boardOffset.x}px 0` }}
+                onPointerDown={(e) => startRulerDrag(e, 'x')}>
+                {ticks(boardOffset.x, boardOffset.wellW).map((v) => (
+                  <span key={v} style={{ left: boardOffset.x + v * scale }}>{v}</span>
+                ))}
+              </div>
+              <div className="ruler ruler-y" title="从标尺向右拖出竖构造线"
+                style={{ bottom: `calc(100% - ${boardOffset.wellH}px)`,
+                  backgroundSize: `100% ${(step / 4) * scale}px`, backgroundPosition: `0 ${boardOffset.y}px` }}
+                onPointerDown={(e) => startRulerDrag(e, 'y')}>
+                {ticks(boardOffset.y, boardOffset.wellH).map((v) => (
+                  <span key={v} style={{ top: boardOffset.y + v * scale }}>{v}</span>
+                ))}
+              </div>
+            </>);
+          })()}
+          <div className={`canvas-scroll${showRulers ? ' with-rulers' : ''}`}>
             <div className={`board${!deconstruct && project.bg.transparent && appearance !== 'dark' && appearance !== 'tinted' ? ' checker' : ''}${tool === 'pen' ? ' pen-mode' : ''}${tool === 'hand' ? ' hand-mode' : ''}`}
               ref={boardRef}
               style={{ width: dims.w * scale, height: dims.h * scale, transform: `translate(${pan.x}px, ${pan.y}px)` }}
@@ -2438,22 +2453,6 @@ export default function App() {
                   })}
                 </svg>
               )}
-              {showRulers && <>
-                <div className="ruler ruler-x" title="从标尺向下拖出横构造线"
-                  style={{ backgroundSize: `${64 * scale}px 100%` }}
-                  onPointerDown={(e) => startRulerDrag(e, 'x')}>
-                  {Array.from({ length: Math.floor(dims.w / 128) + 1 }, (_, i) => (
-                    <span key={i} style={{ left: i * 128 * scale }}>{i * 128}</span>
-                  ))}
-                </div>
-                <div className="ruler ruler-y" title="从标尺向右拖出竖构造线"
-                  style={{ backgroundSize: `100% ${64 * scale}px` }}
-                  onPointerDown={(e) => startRulerDrag(e, 'y')}>
-                  {Array.from({ length: Math.floor(dims.h / 128) + 1 }, (_, i) => (
-                    <span key={i} style={{ top: i * 128 * scale }}>{i * 128}</span>
-                  ))}
-                </div>
-              </>}
               {smartLines.x !== undefined && <div className="smart-line vertical" style={{ left: smartLines.x * scale }} />}
               {smartLines.y !== undefined && <div className="smart-line horizontal" style={{ top: smartLines.y * scale }} />}
               {marquee && (
@@ -2913,7 +2912,121 @@ export default function App() {
             )}
           </div>
         </aside>
+        </>)}
+        <div className="ai-keepalive" hidden={moduleId !== 'ai'}>
+          {visitedTabsAll.includes('recipes') && (
+            <div className="ai-module" hidden={leftTab !== 'recipes'}>
+              <Suspense fallback={<p className="hint">面板加载中…</p>}>
+                <RecipePanel key={recipeOpenId ?? 'default'} flash={flash} hint={recipeHint} initialOpenId={recipeOpenId}
+                  header={(<nav className="tabs ai-tabs" aria-label="AI 生成页签">
+              {tabsOfModule('ai').map(({ id, label }) => (
+                <button key={id} className={leftTab === id ? 'tab on' : 'tab'} title={label} onClick={() => goTab(id)}>{label}</button>
+              ))}
+            </nav>)} onUseLocal={() => goTab('auto')} />
+              </Suspense>
+            </div>
+          )}
+          {visitedTabsAll.includes('auto') && (
+            <div className="ai-module" hidden={leftTab !== 'auto'}>
+              <Suspense fallback={<p className="hint">面板加载中…</p>}>
+                <AutoPanel header={(<nav className="tabs ai-tabs" aria-label="AI 生成页签">
+              {tabsOfModule('ai').map(({ id, label }) => (
+                <button key={id} className={leftTab === id ? 'tab on' : 'tab'} title={label} onClick={() => goTab(id)}>{label}</button>
+              ))}
+            </nav>)} onLoad={loadProject} flash={flash}
+                  onMarkSelected={(id) => mutate((p) => { p.selectedOption = id; })} />
+              </Suspense>
+            </div>
+          )}
+        </div>
+        <main className="insp-workspace" aria-label="灵感库" hidden={moduleId !== 'inspiration'}>
+          <div className="insp-head">
+            <nav className="tabs insp-tabs" aria-label="灵感库页签">
+              {tabsOfModule('inspiration').map(({ id, label }) => (
+                <button key={id} className={leftTab === id ? 'tab on' : 'tab'} title={label} onClick={() => goTab(id)}>{label}</button>
+              ))}
+            </nav>
+            {leftTab === 'templates' && (
+              <input className="search insp-search" aria-label="搜索模板" placeholder={`搜索 ${templates.length} 个原创模板…`}
+                value={tplQuery} onChange={(e) => setTplQuery(e.target.value)} />
+            )}
+          </div>
+          <div className="insp-scroll">
+            {leftTab === 'templates' && (<div className="tpl-wall">
+              <>
+                {recent.length > 0 && <>
+                  <div className="wall-head"><h3>最近工程</h3><span className="hint">{recent.length} 个本地工程</span></div>
+                  <div className="tpl-grid">{recent.map((r, i) => (
+                    <button key={i} className="tpl-card" title={`打开最近工程「${r.name}」`}
+                      onClick={() => loadProject(r)}>
+                      <span className={`tpl-thumb${r.bg.transparent ? ' checker' : ''}`}
+                        dangerouslySetInnerHTML={{ __html: serializeProject(r, 160) }} />
+                      <span className="tpl-name">{r.name}</span>
+                      <span className="tpl-cat">{ARTBOARDS[r.mode].label} · {r.layers.length} 图层</span>
+                    </button>
+                  ))}</div>
+                </>}
+                <div className="chips">{templateCategories.map((c) => (
+                  <button key={c} className={tplCat === c ? 'chip on' : 'chip'} onClick={() => setTplCat(c)}>{c}</button>
+                ))}</div>
+                <div className="wall-head"><h3>原创矢量模板</h3><span className="hint">{filteredTemplates.length} / {templates.length} 个原创模板，点选查看详情，载入为可编辑图层二次设计。</span></div>
+                <div className="tpl-grid">
+                  {filteredTemplates.map((t) => (
+                    <button key={t.id} className="tpl-card" title={`${t.name} · ${t.category}`}
+                      onClick={() => setTplDetailId(t.id)}>
+                      <span className={`tpl-thumb${t.project.bg.transparent ? ' checker' : ''}`}
+                        dangerouslySetInnerHTML={{ __html: serializeProject(t.project, 160) }} />
+                      <span className="tpl-name">{t.name}</span>
+                      <span className="tpl-cat">{t.category} · {ARTBOARDS[t.project.mode].label} · {t.project.layers.length} 图层</span><span className="tpl-use">使用模板</span>
+                    </button>
+                  ))}
+                </div>
+              </>
+            </div>)}
+            {visitedTabsAll.includes('inspiration') && (
+              <div hidden={leftTab !== 'inspiration'}><Suspense fallback={<p className="hint">面板加载中…</p>}><InspirationPanel
+                onApplyPalette={(c1, c2) => { applyPaletteColors(c1, c2); goManual(); }}
+                onApplyStyle={(effectId, paletteIndex) => {
+                  applyEffect(effectId, 'all');
+                  if (paletteIndex !== undefined) applyPalette(paletteIndex, 'all');
+                  goManual();
+                }}
+                onGenerate={(title, recipeId) => { setRecipeHint(title); setRecipeOpenId(recipeId); setModuleId('ai'); goTab('recipes'); }}
+                flash={flash} /></Suspense></div>
+            )}
+            {visitedTabsAll.includes('specs') && <div hidden={leftTab !== 'specs'}><Suspense fallback={<p className="hint">面板加载中…</p>}><SpecPanel onApplyPreset={(seed) => { applySpecPreset(seed); goManual(); }} flash={flash} /></Suspense></div>}
+            {visitedTabsAll.includes('showcase') && <div hidden={leftTab !== 'showcase'}><Suspense fallback={<p className="hint">面板加载中…</p>}><ShowcasePanel project={project} flash={flash}
+              onSheetPreview={() => setSheetPreview(true)} onSheetSvg={exportSheetSvg}
+              onSheetPng={() => void exportSheetPng()} /></Suspense></div>}
+          </div>
+        </main>
       </div>
+      {tplDetailId && (() => {
+        const t = templates.find((x) => x.id === tplDetailId);
+        if (!t) return null;
+        return (
+          <div className="sheet-preview-backdrop" role="dialog" aria-modal="true" aria-label={`模板详情 ${t.name}`}
+            onClick={() => setTplDetailId(null)}>
+            <div className="sheet-preview insp-detail" onClick={(e) => e.stopPropagation()}>
+              <div className="sheet-preview-head"><b>{t.name}</b>
+                <span className="hint">{t.category} · {ARTBOARDS[t.project.mode].label} · {t.project.layers.length} 图层</span>
+                <button className="btn small" onClick={() => setTplDetailId(null)}>关闭</button></div>
+              <div className="insp-detail-body">
+                <span className={`insp-detail-thumb${t.project.bg.transparent ? ' checker' : ''}`}
+                  dangerouslySetInnerHTML={{ __html: serializeProject(t.project, 360) }} />
+                <p className="hint">载入为可编辑图层，改名/换色/换符号即可二次设计。</p>
+                <div className="concept-actions">
+                  <button className="btn primary small" onClick={() => { setTplDetailId(null); loadProject(t.project); }}>使用模板</button>
+                  <button className="btn small" onClick={() => {
+                    setTplDetailId(null); setRecipeHint(t.name); setRecipeOpenId(undefined);
+                    setModuleId('ai'); goTab('recipes');
+                  }}>以此生成</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
       {msg && <div className="toast-fixed" role="status" aria-live="polite">{msg}</div>}
       {helpOpen && (
         <div className="sheet-preview-backdrop" onClick={() => setHelpOpen(false)}>

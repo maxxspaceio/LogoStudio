@@ -278,6 +278,9 @@ ok(mods.moduleOfTab('layers') === 'manual' && mods.moduleOfTab('components') ===
 ok(mods.moduleOfTab('recipes') === 'ai' && mods.moduleOfTab('auto') === 'ai', 'AI 模块含生成配方/自动生成');
 ok(mods.moduleOfTab('templates') === 'inspiration' && mods.moduleOfTab('specs') === 'inspiration' && mods.moduleOfTab('showcase') === 'inspiration', '灵感模块含模板/规范/展示');
 ok(mods.MODULES.every((m) => m.tabs.some((t) => t.id === m.defaultTab)), '每模块默认页签合法（切模块状态保留靠 state 不卸载）');
+ok(Object.values(mods.MODULE_CHROME.manual).every(Boolean), '手工模块含工具轨/画布/检查器/预览坞/文件菜单');
+ok(['ai', 'inspiration'].every((id) => Object.values(mods.MODULE_CHROME[id]).every((v) => v === false)),
+  'AI/灵感模块不显示手工 chrome（工具轨/画布/检查器/预览坞/文件菜单/手工工具行）');
 ok(RECIPES.length === 8, `生成配方 ${RECIPES.length} 张（轻拟物/Cute3D/陶瓷/动物IP/ip-as-logo/qiaomu/歸藏/Kubai）`);
 ok(RECIPES.every((r) => r.scene && r.steps.length >= 3 && r.prompt.includes('{') && r.local && r.external),
   '每张配方含适用场景/流程/提示词模板/本地与外部标注');

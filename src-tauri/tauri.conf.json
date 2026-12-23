@@ -6,11 +6,14 @@
     },
     "windows": [
       {
-        "height": 900,
-        "minHeight": 700,
+        "height": 820,
+        "minHeight": 640,
         "minWidth": 1100,
-        "title": "LogoStudio",
-        "width": 1440
+        "title": "解构坊 LogoStudio",
+        "width": 1440,
+        "decorations": false,
+        "center": true,
+        "resizable": true
       }
     ]
   },
@@ -33,5 +36,5 @@
   },
   "identifier": "io.maxxspace.logostudio",
   "productName": "LogoStudio",
-  "version": "0.5.1"
+  "version": "0.6.0"
 }

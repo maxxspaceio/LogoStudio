@@ -4,7 +4,7 @@
  * 连同 generator/inspiration/designSystems/ipMascot/showcase/recipes/ai
  * 一起拆出主包；通用小组件仍从 panels.tsx 静态引入。
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   palettes, serializeProject, type Layer, type Project,
 } from './model.ts';
@@ -31,10 +31,11 @@ import {
 import { ColorField } from './panels.tsx';
 
 /* ---------- 自动生成 + 候选对比 ---------- */
-export function AutoPanel({ onLoad, onMarkSelected, flash }: {
+export function AutoPanel({ onLoad, onMarkSelected, flash, header }: {
   onLoad: (p: Project, optionId?: string) => boolean;
   onMarkSelected?: (optionId: string) => void;
   flash: (s: string) => void;
+  header?: ReactNode;
 }) {
   const [name, setName] = useState('Lumo');
   const [industry, setIndustry] = useState('科技 AI 工具');
@@ -55,6 +56,7 @@ export function AutoPanel({ onLoad, onMarkSelected, flash }: {
   const [selected, setSelected] = useState<string | null>(null);
   const [readability, setReadability] = useState(false);
   const [compare, setCompare] = useState(false);
+  const [favOnly, setFavOnly] = useState(false);
   const [promptPlatform, setPromptPlatform] = useState<'ios' | 'macos' | 'android' | 'web'>('ios');
   const [prompt, setPrompt] = useState('');
   const ipParam = new URLSearchParams(window.location.search).has('ip');
@@ -102,9 +104,14 @@ export function AutoPanel({ onLoad, onMarkSelected, flash }: {
   const all = [...pinned, ...concepts.filter((c) => !pinned.some((p) => p.id === c.id && p.label === c.label))];
   const comparePair = pinned.slice(0, 2);
 
-  return (
-    <section>
+  const shown = favOnly ? all.filter((c) => pinned.some((x) => x.id === c.id && x.label === c.label)) : all;
+  const selectedConcept = all.find((c) => c.id === selected) ?? null;
+  return (<>
+    <aside className="panel left ai-params" aria-label="AI 生成参数">
+      {header}
+      <div className="panel-body">
       <h3>自动生成（本地规则 · 无需 Key）</h3>
+      <p className="hint"><span className="offline-badge">离线可用</span> 本地规则引擎 · 无需 API Key</p>
       <div className="seg" role="tablist" aria-label="生成模式">
         <button className={genMode === 'logo' ? 'on' : ''} onClick={() => setGenMode('logo')}>通用 Logo</button>
         <button className={genMode === 'ip' ? 'on' : ''} onClick={() => setGenMode('ip')}>IP 吉祥物</button>
@@ -194,12 +201,44 @@ export function AutoPanel({ onLoad, onMarkSelected, flash }: {
       <label className="stack-field"><span>随机种子（同种子同输入可复现）</span>
         <input type="number" value={seed} onChange={(e) => setSeed(Math.max(0, Math.floor(Number(e.target.value) || 0)))} /></label>
       </>}
-      {all.length > 0 && <>
-        <div className="row-2">
-          <button className={`btn toggle${readability ? ' on' : ''}`} onClick={() => setReadability((v) => !v)}>64/32 可读性表</button>
-          <button className={`btn toggle${compare ? ' on' : ''}`} disabled={pinned.length < 2} title="收藏 2 个后可并排对比"
-            onClick={() => setCompare((v) => !v)}>并排对比（收藏 {pinned.length}）</button>
+      {genMode === 'ip' && <label className="stack-field"><span>随机种子（同种子同输入可复现）</span>
+        <input type="number" value={seed} onChange={(e) => setSeed(Math.max(0, Math.floor(Number(e.target.value) || 0)))} /></label>}
+      </div>
+    </aside>
+    <main className="ai-main" aria-label="AI 生成候选方案">
+      <div className="ai-main-head">
+        <h2>AI 生成候选方案</h2>
+        <span className="ai-count">{all.length} 个候选 · 种子 #{seed}</span>
+        <span className="spacer" />
+        <button className={`btn small toggle${favOnly ? ' on' : ''}`} disabled={pinned.length === 0}
+          title="只看已收藏候选" onClick={() => setFavOnly((v) => !v)}>仅看收藏（{pinned.length}）</button>
+        <button className={`btn small toggle${compare ? ' on' : ''}`} disabled={pinned.length < 2}
+          title="收藏 2 个后可并排对比" onClick={() => setCompare((v) => !v)}>对比视图</button>
+        <button className={`btn small toggle${readability ? ' on' : ''}`}
+          onClick={() => setReadability((v) => !v)}>64/32 可读性</button>
+      </div>
+      {all.length === 0 && (
+        <div className="module-empty">
+          <h3>还没有候选</h3>
+          <p className="hint">{genMode === 'ip' ? '在左侧选主体与背景，先出 3 个方向，再生成候选。' : '在左侧填品牌名、行业、概念与风格，生成 12 个候选方案。'}</p>
+          {genMode === 'logo' && <button className="btn primary" onClick={() => generate()}>生成 12 个候选</button>}
         </div>
+      )}
+      {selectedConcept && (
+        <div className="candidate-detail" aria-label="已选候选详情">
+          <span className="candidate-detail-thumb" dangerouslySetInnerHTML={{ __html: serializeProject(selectedConcept.project, 160) }} />
+          <div className="candidate-detail-main">
+            <b>{selectedConcept.id} · {selectedConcept.label}</b>
+            <p className="rationale">{selectedConcept.rationale}</p>
+            <div className="concept-actions">
+              <button className="btn primary small" onClick={() => { if (onLoad(selectedConcept.project, selectedConcept.id)) setSelected(selectedConcept.id); }}>载入手工编辑</button>
+              <button className="mini" onClick={() => void downloadConcept(selectedConcept, 'png')}>导出 PNG</button>
+              <button className="mini" onClick={() => void downloadConcept(selectedConcept, 'svg')}>导出 SVG</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {all.length > 0 && <>
         {compare && comparePair.length === 2 && (
           <div className="compare-row">
             {comparePair.map((c) => (
@@ -215,10 +254,10 @@ export function AutoPanel({ onLoad, onMarkSelected, flash }: {
           </div>
         )}
         <div className="concept-grid">
-          {all.map((c, idx) => (
+          {shown.map((c) => { const idx = concepts.findIndex((x) => x.id === c.id); return (
             <article key={c.id + c.label} className={`concept-card${selected === c.id ? ' selected' : ''}`}>
-              <button className="concept-thumb" title="载入手工设计继续编辑（二次设计）"
-                onClick={() => { if (onLoad(c.project, c.id)) setSelected(c.id); }}>
+              <button className="concept-thumb" title="查看候选详情"
+                onClick={() => { setSelected(c.id); onMarkSelected?.(c.id); }}>
                 {readability ? (
                   <span className="readability">
                     <span style={{ width: 64, height: 64 }} dangerouslySetInnerHTML={{ __html: serializeProject(c.project, 64) }} />
@@ -232,7 +271,7 @@ export function AutoPanel({ onLoad, onMarkSelected, flash }: {
               <span className="concept-label">{c.label}</span>
               <p className="rationale">{c.rationale}</p>
               <div className="concept-actions">
-                <button className="mini" title="载入手工设计继续编辑（二次设计）" onClick={() => { if (onLoad(c.project, c.id)) setSelected(c.id); }}>载入手工编辑</button>
+                <button className={selected === c.id ? 'btn primary small' : 'mini'} title="载入手工设计继续编辑（二次设计）" onClick={() => { if (onLoad(c.project, c.id)) setSelected(c.id); }}>载入手工编辑</button>
                 <button className="mini" title="只标记选中（写入工程 selectedOption，不覆盖当前画布）"
                   onClick={() => { setSelected(c.id); onMarkSelected?.(c.id); flash(`已标记选中 ${c.id}（未载入画布）`); }}>选中</button>
                 <button className="mini" title="收藏/钉住，换一批保留"
@@ -256,7 +295,7 @@ export function AutoPanel({ onLoad, onMarkSelected, flash }: {
                 <button className="mini" onClick={() => void downloadConcept(c, 'svg')}>SVG</button>
               </div>
             </article>
-          ))}
+          ); })}
         </div>
       </>}
       <h3>AI 提示词生成（给外部图像模型）</h3>
@@ -290,8 +329,8 @@ export function AutoPanel({ onLoad, onMarkSelected, flash }: {
           flash('AI 方案已载入画布');
         }} />
       </details>
-    </section>
-  );
+    </main>
+  </>);
 }
 function c_layer(): Layer {
   return {
@@ -376,6 +415,7 @@ export function InspirationPanel({ onApplyPalette, onApplyStyle, onGenerate, fla
   const [userItems, setUserItems] = useState<UserInspiration[]>(() => loadJson(LS_USER, []));
   const [notes, setNotes] = useState<Record<string, string>>(() => loadJson(LS_NOTES, {}));
   const [form, setForm] = useState({ title: '', url: '', tags: '', note: '' });
+  const [detailId, setDetailId] = useState<string | null>(null);
   const importRef = useRef<HTMLInputElement>(null);
   const imageRef = useRef<HTMLInputElement>(null);
 
@@ -439,9 +479,11 @@ export function InspirationPanel({ onApplyPalette, onApplyStyle, onGenerate, fla
           const tpl = s.templateId ? templates.find((t) => t.id === s.templateId) : undefined;
           return (
             <article key={s.id} className="insp-card">
+              <button className="insp-thumb-btn" title="查看案例详情" onClick={() => setDetailId(s.id)}>
               {tpl
                 ? <span className="insp-thumb" dangerouslySetInnerHTML={{ __html: serializeProject(tpl.project, 120) }} />
                 : <span className="insp-thumb palette-thumb" style={{ background: `linear-gradient(135deg, ${s.palette[0]}, ${s.palette[1] ?? s.palette[0]})` }} />}
+              </button>
               <div className="insp-main">
                 <b>{s.title}</b>
                 <p>{s.note}</p>
@@ -482,6 +524,35 @@ export function InspirationPanel({ onApplyPalette, onApplyStyle, onGenerate, fla
         ))}
         {seeds.length === 0 && myItems.length === 0 && <p className="hint">没有匹配的案例。</p>}
       </div>
+      {detailId && (() => {
+        const s = inspirationSeeds.find((x) => x.id === detailId);
+        if (!s) return null;
+        const tpl = s.templateId ? templates.find((t) => t.id === s.templateId) : undefined;
+        return (
+          <div className="sheet-preview-backdrop" role="dialog" aria-modal="true" aria-label={`案例详情 ${s.title}`}
+            onClick={() => setDetailId(null)}>
+            <div className="sheet-preview insp-detail" onClick={(e) => e.stopPropagation()}>
+              <div className="sheet-preview-head"><b>{s.title}</b>
+                <button className="btn small" onClick={() => setDetailId(null)}>关闭 Esc</button></div>
+              <div className="insp-detail-body">
+                {tpl
+                  ? <span className="insp-detail-thumb" dangerouslySetInnerHTML={{ __html: serializeProject(tpl.project, 320) }} />
+                  : <span className="insp-detail-thumb palette-thumb" style={{ background: `linear-gradient(135deg, ${s.palette[0]}, ${s.palette[1] ?? s.palette[0]})` }} />}
+                <p>{s.note}</p>
+                <span className="tag-row">{s.tags.map((t) => <em key={t}>{t}</em>)}</span>
+                <span className="palette-chips">{s.palette.map((c) => <i key={c} title={c} style={{ background: c }} />)}</span>
+                <div className="concept-actions">
+                  <a className="mini link" href={s.url} target="_blank" rel="noreferrer">打开原作</a>
+                  <button className="mini" onClick={() => onApplyPalette(s.palette[0], s.palette[1] ?? s.palette[0])}>应用配色</button>
+                  {s.effectId && <button className="mini" onClick={() => onApplyStyle(s.effectId!, s.paletteIndex)}>应用风格</button>}
+                  {onGenerate && <button className="btn primary small" onClick={() => onGenerate(s.title, recipeForSeed(s.effectId, s.title, s.tags))}>以此生成</button>}
+                  <button className="mini" onClick={() => toggleFav(s.id)}>{favs.includes(s.id) ? '已收藏' : '收藏'}</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
       <h3>添加收藏</h3>
       <label className="stack-field"><span>标题</span><input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></label>
       <label className="stack-field"><span>链接</span><input value={form.url} placeholder="https://…" onChange={(e) => setForm({ ...form, url: e.target.value })} /></label>
@@ -786,38 +857,51 @@ function DynamicBg({ mode }: { mode: 'led' | 'fluid' | 'ripple' }) {
 }
 
 /* ---------- AI 生成配方/技能预设 ---------- */
-export function RecipePanel({ flash, onUseLocal, hint, initialOpenId }: {
+export function RecipePanel({ flash, onUseLocal, hint, initialOpenId, header }: {
   flash: (s: string) => void;
   onUseLocal: () => void;
   hint?: string;
   initialOpenId?: string;
+  header?: ReactNode;
 }) {
-  const [openId, setOpenId] = useState<string | null>(initialOpenId ?? RECIPES[4].id);
-  return (
-    <section>
-      <h3>生成配方 / 技能预设</h3>
-      <p className="hint">参考 Maxx 提供的技能整理。本地能跑的直接跑；需外部图像模型的部分给提示词模板，不假装本地生成。候选统一「载入手工编辑」二次设计。</p>
-      {hint && <p className="hint recipe-hint">以「{hint}」为参考：挑一张配方卡，按流程生成，或复制提示词去外部模型。</p>}
-      {RECIPES.map((r) => (
-        <article key={r.id} className={`recipe-card${openId === r.id ? ' open' : ''}`}>
-          <button className="recipe-head" onClick={() => setOpenId(openId === r.id ? null : r.id)}>
-            <b>{r.name}</b><span>{r.source}</span>
-          </button>
-          {openId === r.id && (
-            <div className="recipe-body">
-              <p><em>适用场景</em>{r.scene}</p>
-              <ol>{r.steps.map((st, i) => <li key={i}>{st}</li>)}</ol>
-              <p className="recipe-local">{r.local}</p>
-              <p className="recipe-external">{r.external}</p>
-              <textarea className="prompt-box" readOnly rows={4} value={r.prompt} />
-              <div className="concept-actions">
-                <button className="mini" onClick={() => { navigator.clipboard?.writeText(r.prompt).then(() => flash('提示词模板已复制（替换 {品牌}/{主体}/{主色}）'), () => flash('复制失败，请手动选中文本复制')); }}>复制提示词模板</button>
-                <button className="mini" onClick={onUseLocal}>去本地自动生成</button>
-              </div>
-            </div>
-          )}
-        </article>
-      ))}
-    </section>
-  );
+  const [openId, setOpenId] = useState<string>(initialOpenId ?? RECIPES[4].id);
+  const open = RECIPES.find((r) => r.id === openId) ?? RECIPES[0];
+  return (<>
+    <aside className="panel left ai-params" aria-label="生成配方列表">
+      {header}
+      <div className="panel-body">
+        <h3>生成配方 / 技能预设</h3>
+        <p className="hint">参考提供的技能整理。本地能跑的直接跑；需外部图像模型的部分给提示词模板，不假装本地生成。</p>
+        {hint && <p className="hint recipe-hint">以「{hint}」为参考：挑一张配方卡，按流程生成，或复制提示词去外部模型。</p>}
+        <div className="recipe-list">
+          {RECIPES.map((r) => (
+            <button key={r.id} className={`recipe-item${open.id === r.id ? ' on' : ''}`}
+              aria-pressed={open.id === r.id} onClick={() => setOpenId(r.id)}>
+              <b>{r.name}</b><span>{r.source}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    </aside>
+    <main className="ai-main" aria-label="配方详情">
+      <div className="ai-main-head">
+        <h2>{open.name}</h2><span className="ai-count">{open.source}</span>
+        <span className="spacer" />
+        <button className="btn primary small" onClick={onUseLocal}>去本地自动生成</button>
+      </div>
+      <article className="recipe-detail">
+        <p><em>适用场景</em>{open.scene}</p>
+        <h3>流程</h3>
+        <ol>{open.steps.map((st, i) => <li key={i}>{st}</li>)}</ol>
+        <p className="recipe-local">{open.local}</p>
+        <p className="recipe-external">{open.external}</p>
+        <h3>提示词模板</h3>
+        <textarea className="prompt-box" readOnly rows={6} value={open.prompt} />
+        <div className="concept-actions">
+          <button className="btn small" onClick={() => { navigator.clipboard?.writeText(open.prompt).then(() => flash('提示词模板已复制（替换 {品牌}/{主体}/{主色}）'), () => flash('复制失败，请手动选中文本复制')); }}>复制提示词模板</button>
+          <button className="btn small" onClick={onUseLocal}>按此配方去自动生成</button>
+        </div>
+      </article>
+    </main>
+  </>);
 }
