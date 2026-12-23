@@ -165,6 +165,8 @@ export default function App() {
   const goManual = () => { setModuleId('manual'); goTab('layers'); };
   const [rightTab, setRightTab] = useState<RightTab>('props');
   const [zoom, setZoom] = useState(0.92);
+  const viewRef = useRef({ zoom: 0.92, pan: { x: 0, y: 0 }, scale: 1, dims: { w: 1024, h: 1024 } });
+  const wheelAnchorRef = useRef<null | { clientX: number; clientY: number; ptX: number; ptY: number; nextScale: number }>(null);
   const [gridMode, setGridMode] = useState<'off' | 'fine' | '8x8'>('off');
   const [gridStep, setGridStep] = useState(64);
   const [safeInset, setSafeInset] = useState(0.1);
@@ -1644,6 +1646,57 @@ export default function App() {
     window.addEventListener('resize', measure);
     return () => { ro?.disconnect(); window.removeEventListener('resize', measure); };
   }, [zoom, pan, project.mode, moduleId, showRulers]);
+  useEffect(() => { viewRef.current = { zoom, pan, scale, dims }; });
+  useEffect(() => {
+    const a = wheelAnchorRef.current;
+    if (!a) return;
+    wheelAnchorRef.current = null;
+    const rect = boardRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const dx = (a.clientX - a.ptX * a.nextScale) - rect.left;
+    const dy = (a.clientY - a.ptY * a.nextScale) - rect.top;
+    if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) setPan((p) => ({ x: p.x + dx, y: p.y + dy }));
+  }, [zoom]);
+  // 画布滚轮缩放：朝光标缩放（光标下画板点保持不动），Ctrl/捏合加速，
+  // Shift+滚轮横移；只捕获画布井，面板滚动不受影响。
+  useEffect(() => {
+    if (moduleId !== 'manual') return;
+    const el = centerRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      const target = e.target as HTMLElement;
+      if (target.closest('.preview-strip')) return;
+      e.preventDefault();
+      const v = viewRef.current;
+      const unit = e.deltaMode === 1 ? 16 : 1;
+      const dy = e.deltaY * unit; const dx = e.deltaX * unit;
+      if (e.shiftKey && !e.ctrlKey && !e.metaKey) {
+        manualZoomRef.current = true;
+        setPan((p) => ({ x: p.x - (dy || dx), y: p.y }));
+        return;
+      }
+      if (!e.ctrlKey && !e.metaKey && Math.abs(dx) > Math.abs(dy)) {
+        setPan((p) => ({ x: p.x - dx, y: p.y - dy }));
+        return;
+      }
+      const board = boardRef.current;
+      if (!board) return;
+      const rect = board.getBoundingClientRect();
+      const ptX = (e.clientX - rect.left) / v.scale;
+      const ptY = (e.clientY - rect.top) / v.scale;
+      const factor = Math.exp(-dy * (e.ctrlKey || e.metaKey ? 0.01 : 0.0015));
+      const nextZoom = Math.max(0.1, Math.min(8, v.zoom * factor));
+      if (nextZoom === v.zoom) return;
+      const nextScale = v.scale * (nextZoom / v.zoom);
+      manualZoomRef.current = true;
+      // 两段式锚点：先缩放，渲染后实测画板位置再补偿 pan
+      // （居中 margin 在画板超出画布井时塌陷，公式预测不可靠）
+      wheelAnchorRef.current = { clientX: e.clientX, clientY: e.clientY, ptX, ptY, nextScale };
+      setZoom(nextZoom);
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [moduleId]);
   useEffect(() => {
     if (!exportOpen && !viewOpen) return;
     const onDoc = (e: MouseEvent) => {
@@ -1954,9 +2007,9 @@ export default function App() {
         </div>
         <span className="size-label">{dims.w}×{dims.h}pt</span>
         <div className="tool-group">
-          <button className="btn icon" title="缩小" aria-label="缩小" onClick={() => { manualZoomRef.current = true; setZoom((z) => Math.max(0.3, z - 0.1)); }}>−</button>
-          <span className="zoom-label">{Math.round(zoom * 100)}%</span>
-          <button className="btn icon" title="放大" aria-label="放大" onClick={() => { manualZoomRef.current = true; setZoom((z) => Math.min(2.2, z + 0.1)); }}>+</button>
+          <button className="btn icon" title="缩小" aria-label="缩小" onClick={() => { manualZoomRef.current = true; setZoom((z) => Math.max(0.1, z / 1.15)); }}>−</button>
+          <span className="zoom-label" title="画布滚轮缩放（朝光标），Shift+滚轮横移">{Math.round(zoom * 100)}%</span>
+          <button className="btn icon" title="放大" aria-label="放大" onClick={() => { manualZoomRef.current = true; setZoom((z) => Math.min(8, z * 1.15)); }}>+</button>
           <button className="btn" title="适配窗口" onClick={fitZoom}>适配</button>
           <button className="btn zoom-extra" title="100% 显示" onClick={() => { manualZoomRef.current = true; setZoom(1); }}>100%</button>
           <button className="btn zoom-extra" title="缩放到选中图层并居中" disabled={!selected} onClick={() => {
