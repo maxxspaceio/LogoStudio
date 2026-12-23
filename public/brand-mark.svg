@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0.35" y2="1">
+      <stop offset="0" stop-color="#E5484D"/><stop offset="0.55" stop-color="#D92D20"/><stop offset="1" stop-color="#6E1423"/>
+    </linearGradient>
+    <linearGradient id="pane" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#EDEDED"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" rx="224" fill="url(#bg)"/>
+  <rect x="240" y="240" width="420" height="420" rx="115" fill="#FFFFFF" opacity="0.28" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="3"/>
+  <rect x="390" y="390" width="420" height="420" rx="115" fill="url(#pane)"/>
+  <path d="M505 495 C505 665 605 705 705 705" fill="none" stroke="#D92D20" stroke-width="54" stroke-linecap="round"/>
+  <path d="M705 705 L705 555" stroke="#171717" stroke-width="8"/>
+  <circle cx="505" cy="495" r="36" fill="#FFFFFF" stroke="#D92D20" stroke-width="12"/>
+  <circle cx="705" cy="705" r="36" fill="#FFFFFF" stroke="#D92D20" stroke-width="12"/>
+  <circle cx="705" cy="555" r="21" fill="#F59E0B"/>
+</svg>

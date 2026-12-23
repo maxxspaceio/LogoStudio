@@ -1,4 +1,4 @@
-# 解构坊 LogoStudio v0.5.0
+# 解构坊 LogoStudio v0.5.1
 
 桌面端 Logo / App 图标设计工具（Tauri 2 + React 19 + TypeScript）。
 品牌绯红 #D92D20；设计系统见根目录 DESIGN.md（Maxx 设计标准 v1.0）。

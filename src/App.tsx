@@ -1846,10 +1846,8 @@ export default function App() {
       <header className="toolbar">
         <div className="toolbar-row">
         <div className="brand">
-          <span className="brand-mark" aria-hidden>
-            <svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 2 C13.4 8.6 15.4 10.6 22 12 C15.4 13.4 13.4 15.4 12 22 C10.6 15.4 8.6 13.4 2 12 C8.6 10.6 10.6 8.6 12 2 Z" fill="#450100" /></svg>
-          </span>
-          <div><strong>解构坊 LogoStudio</strong><small>v0.5.0</small></div>
+          <img className="brand-mark" src="/brand-mark.svg" alt="" aria-hidden />
+          <div><strong>解构坊 LogoStudio</strong><small>v0.5.1</small></div>
         </div>
         {dirtyTick && <span className="dirty-dot" title="有未导出保存的修改（自动保存已生效）" aria-label="未保存修改" />}
         <input className="project-name" value={project.name} aria-label="工程名"
