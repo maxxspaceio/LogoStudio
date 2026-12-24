@@ -16,6 +16,8 @@
     "core:window:allow-set-size",
     "core:window:allow-set-position",
     "core:window:allow-center",
-    "core:window:allow-current-monitor"
+    "core:window:allow-current-monitor",
+    "core:window:allow-destroy",
+    "opener:allow-open-url"
   ]
 }

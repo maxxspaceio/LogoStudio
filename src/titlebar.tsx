@@ -1,14 +1,38 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 /** 自定义标题栏窗口按钮（无边框窗口 decorations:false）。
- *  仅 Tauri 环境渲染；网页/dev 隐藏（?windowControls=1 仅截图演示）。 */
+ *  仅 Tauri 环境渲染；网页/dev 隐藏（?windowControls=1 仅截图演示）。
+ *  关闭流程（v0.7.1 修「点确定无法退出」）：不用原生 confirm（WebView2 下
+ *  onCloseRequested + confirm 组合会卡住关闭），改应用内模态；
+ *  确认后置 confirmedRef 并 win.destroy() 强制销毁（capability allow-destroy），
+ *  不再走 onCloseRequested 回路。 */
 const isTauri = () =>
   typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
-export function WindowControls({ getDirty }: { getDirty: () => boolean }) {
+export function WindowControls({ getDirty, onSave }: {
+  getDirty: () => boolean;
+  onSave?: () => void;
+}) {
   const mock = typeof window !== 'undefined'
     && new URLSearchParams(window.location.search).has('windowControls');
+  const closeTest = typeof window !== 'undefined'
+    && new URLSearchParams(window.location.search).has('closeTest');
   const [maximized, setMaximized] = useState(false);
+  const [closeModal, setCloseModal] = useState(false);
+  const confirmedRef = useRef(false);
+
+  const destroyWindow = async () => {
+    confirmedRef.current = true;
+    setCloseModal(false);
+    if (!isTauri()) return; // 演示/测试模式：模态关闭即视为退出
+    const { getCurrentWindow } = await import('@tauri-apps/api/window');
+    const win = getCurrentWindow();
+    try {
+      await win.destroy();
+    } catch {
+      await win.close(); // confirmedRef 已置位，onCloseRequested 不再拦截
+    }
+  };
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -19,8 +43,6 @@ export function WindowControls({ getDirty }: { getDirty: () => boolean }) {
       const { getCurrentWindow, currentMonitor, LogicalSize, LogicalPosition } =
         await import('@tauri-apps/api/window');
       const win = getCurrentWindow();
-      // 启动钳制到显示器工作区（避开 Windows 任务栏）：默认 1440×820 居中，
-      // 小屏/高缩放时按工作区收缩并居中，失败则退回配置 center+size。
       try {
         const mon = await currentMonitor();
         if (mon && !(await win.isMaximized())) {
@@ -40,9 +62,9 @@ export function WindowControls({ getDirty }: { getDirty: () => boolean }) {
       sync();
       unlistenResize = await win.onResized(sync);
       unlistenClose = await win.onCloseRequested((e) => {
-        if (getDirty() && !window.confirm('有未导出保存的修改（自动保存已生效），确定关闭 LogoStudio 吗？')) {
-          e.preventDefault();
-        }
+        if (confirmedRef.current || !getDirty()) return; // 已确认/无修改：放行
+        e.preventDefault();
+        setCloseModal(true);
       });
     })();
     return () => { cancelled = true; unlistenResize?.(); unlistenClose?.(); };
@@ -53,38 +75,57 @@ export function WindowControls({ getDirty }: { getDirty: () => boolean }) {
   if (!isTauri() && !mock) return null;
 
   const act = (fn: 'minimize' | 'toggleMaximize' | 'close') => () => {
-    if (!isTauri()) return; // 截图演示模式无动作
+    if (fn === 'close' && (closeTest || getDirty())) { setCloseModal(true); return; }
+    if (!isTauri()) return;
     void (async () => {
       const { getCurrentWindow } = await import('@tauri-apps/api/window');
       const win = getCurrentWindow();
       if (fn === 'minimize') await win.minimize();
       else if (fn === 'toggleMaximize') { await win.toggleMaximize(); setMaximized(await win.isMaximized()); }
-      else await win.close(); // onCloseRequested 做 dirty 确认
+      else await win.close();
     })();
   };
 
   return (
-    <div className="window-controls" role="group" aria-label="窗口控制">
-      <button className="win-btn" title="最小化" aria-label="最小化" onClick={act('minimize')}>
-        <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden><path d="M2 6h8" stroke="currentColor" strokeWidth="1.2" /></svg>
-      </button>
-      <button className="win-btn" title={maximized ? '还原' : '最大化'} aria-label={maximized ? '还原' : '最大化'}
-        onClick={act('toggleMaximize')}>
-        {maximized ? (
-          <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.1">
-            <rect x="3.5" y="1.5" width="7" height="7" rx="1" /><path d="M8.5 10.5h-7v-7" />
+    <>
+      <div className="window-controls" role="group" aria-label="窗口控制">
+        <button className="win-btn" title="最小化" aria-label="最小化" onClick={act('minimize')}>
+          <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden><path d="M2 6h8" stroke="currentColor" strokeWidth="1.2" /></svg>
+        </button>
+        <button className="win-btn" title={maximized ? '还原' : '最大化'} aria-label={maximized ? '还原' : '最大化'}
+          onClick={act('toggleMaximize')}>
+          {maximized ? (
+            <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.1">
+              <rect x="3.5" y="1.5" width="7" height="7" rx="1" /><path d="M8.5 10.5h-7v-7" />
+            </svg>
+          ) : (
+            <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.1">
+              <rect x="1.5" y="1.5" width="9" height="9" rx="1" />
+            </svg>
+          )}
+        </button>
+        <button className="win-btn win-close" title="关闭" aria-label="关闭" onClick={act('close')}>
+          <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden>
+            <path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
           </svg>
-        ) : (
-          <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.1">
-            <rect x="1.5" y="1.5" width="9" height="9" rx="1" />
-          </svg>
-        )}
-      </button>
-      <button className="win-btn win-close" title="关闭" aria-label="关闭" onClick={act('close')}>
-        <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden>
-          <path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
-        </svg>
-      </button>
-    </div>
+        </button>
+      </div>
+      {closeModal && (
+        <div className="close-modal-backdrop" role="presentation" onClick={() => setCloseModal(false)}>
+          <div className="close-modal" role="alertdialog" aria-modal="true" aria-label="关闭确认"
+            onClick={(e) => e.stopPropagation()}>
+            <h3>关闭 LogoStudio？</h3>
+            <p>有未导出保存的修改（自动保存已生效，下次打开会恢复）。</p>
+            <div className="close-modal-actions">
+              <button className="btn" onClick={() => setCloseModal(false)}>取消</button>
+              <button className="btn" onClick={() => void destroyWindow()}>直接关闭</button>
+              <button className="btn primary" autoFocus onClick={() => { onSave?.(); void destroyWindow(); }}>
+                保存并关闭
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }

@@ -2008,7 +2008,7 @@ export default function App() {
         <div className="titlebar-left">
         <div className="brand" data-tauri-drag-region>
           <img className="brand-mark" src="brand-mark.svg" alt="" aria-hidden />
-          <div><strong>解构坊 LogoStudio</strong><small>v0.7.0</small></div>
+          <div><strong>解构坊 LogoStudio</strong><small>v0.7.1</small></div>
         </div>
         {moduleId === 'manual' && dirtyTick && <span className="dirty-dot" title="有未导出保存的修改（自动保存已生效）" aria-label="未保存修改" />}
         {moduleId === 'manual' && (
@@ -2076,7 +2076,7 @@ export default function App() {
           <button role="tab" aria-selected={simple} className={simple ? 'on' : ''} onClick={() => switchUiMode('simple')}>简洁</button>
           <button role="tab" aria-selected={!simple} className={!simple ? 'on' : ''} onClick={() => switchUiMode('pro')}>专业</button>
         </div>
-        <WindowControls getDirty={() => dirtyRef.current} />
+        <WindowControls getDirty={() => dirtyRef.current} onSave={saveProjectFile} />
         </div>
         </div>
         {moduleId === 'manual' && (

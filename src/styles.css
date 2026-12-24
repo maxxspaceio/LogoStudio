@@ -1045,3 +1045,17 @@ h1, h2, h3, .brand strong, .panel-body h3 { font-family: "Manrope", "PingFang SC
 .app.ui-simple .adv-block { display: none !important; }
 .app.ui-simple .insp-tabs .tab:nth-child(3),
 .app.ui-simple .insp-tabs .tab:nth-child(4) { opacity: .55; }
+
+/* v0.7.1 关闭确认模态（替代原生 confirm） */
+.close-modal-backdrop {
+  position: fixed; inset: 0; z-index: 200; display: grid; place-items: center;
+  background: rgba(8,7,7,.72);
+}
+.close-modal {
+  width: 380px; max-width: calc(100vw - 48px); padding: 20px;
+  background: #211f1e; border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: var(--shadow-float); color: var(--ink);
+}
+.close-modal h3 { margin: 0 0 8px; font-size: 15px; }
+.close-modal p { margin: 0 0 16px; color: var(--muted); font-size: 12.5px; line-height: 1.6; }
+.close-modal-actions { display: flex; justify-content: flex-end; gap: 8px; }

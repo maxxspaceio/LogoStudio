@@ -4,6 +4,7 @@
  * 连同 generator/inspiration/designSystems/ipMascot/showcase/recipes/ai
  * 一起拆出主包；通用小组件仍从 panels.tsx 静态引入。
  */
+import { openExternal } from './openExternal.ts';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   palettes, serializeProject, type Layer, type Project,
@@ -498,7 +499,7 @@ export function InspirationPanel({ onApplyPalette, onApplyStyle, onGenerate, fla
                 <input className="note-input" placeholder="我的备注…" value={notes[s.id] ?? ''}
                   onChange={(e) => setNotes((n) => ({ ...n, [s.id]: e.target.value }))} />
                 <div className="concept-actions">
-                  <a className="mini link" href={s.url} target="_blank" rel="noreferrer">打开原作</a>
+                  <button className="mini" title="在系统浏览器打开原作页面" onClick={() => void openExternal(s.url, flash)}>打开原作</button>
                   <button className="mini" onClick={() => onApplyPalette(s.palette[0], s.palette[1] ?? s.palette[0])}>应用配色</button>
                   {s.effectId && <button className="mini" onClick={() => onApplyStyle(s.effectId!, s.paletteIndex)}>应用风格</button>}
                   {onGenerate && <button className="mini" title="去 AI 生成模块，按此案例预选配方" onClick={() => onGenerate(s.title, recipeForSeed(s.effectId, s.title, s.tags))}>以此生成</button>}
@@ -519,7 +520,7 @@ export function InspirationPanel({ onApplyPalette, onApplyStyle, onGenerate, fla
               <span className="tag-row">{u.tags.map((t) => <em key={t}>{t}</em>)}</span>
               <span className="palette-chips">{u.palette.map((c) => <i key={c} title={c} style={{ background: c }} />)}</span>
               <div className="concept-actions">
-                {u.url && <a className="mini link" href={u.url} target="_blank" rel="noreferrer">打开原作</a>}
+                {u.url && <button className="mini" title="在系统浏览器打开原作页面" onClick={() => void openExternal(u.url, flash)}>打开原作</button>}
                 <button className="mini" onClick={() => onApplyPalette(u.palette[0], u.palette[1] ?? u.palette[0])}>应用配色</button>
                 <button className="mini danger" onClick={() => { if (confirm(`删除收藏「${u.title}」？`)) setUserItems((list) => list.filter((x) => x.id !== u.id)); }}>删除</button>
               </div>
@@ -546,7 +547,7 @@ export function InspirationPanel({ onApplyPalette, onApplyStyle, onGenerate, fla
                 <span className="tag-row">{s.tags.map((t) => <em key={t}>{t}</em>)}</span>
                 <span className="palette-chips">{s.palette.map((c) => <i key={c} title={c} style={{ background: c }} />)}</span>
                 <div className="concept-actions">
-                  <a className="mini link" href={s.url} target="_blank" rel="noreferrer">打开原作</a>
+                  <button className="mini" title="在系统浏览器打开原作页面" onClick={() => void openExternal(s.url, flash)}>打开原作</button>
                   <button className="mini" onClick={() => onApplyPalette(s.palette[0], s.palette[1] ?? s.palette[0])}>应用配色</button>
                   {s.effectId && <button className="mini" onClick={() => onApplyStyle(s.effectId!, s.paletteIndex)}>应用风格</button>}
                   {onGenerate && <button className="btn primary small" onClick={() => onGenerate(s.title, recipeForSeed(s.effectId, s.title, s.tags))}>以此生成</button>}
@@ -655,7 +656,7 @@ export function SpecPanel({ onApplyPreset, flash }: {
               <span className="tag-row">{s.tags.map((t) => <em key={t}>{t}</em>)}</span>
               <div className="concept-actions">
                 <button className="mini" onClick={() => setDetailId(detailId === s.id ? null : s.id)}>规范详情</button>
-                <a className="mini link" href={s.url} target="_blank" rel="noreferrer">官方链接</a>
+                <button className="mini" title="在系统浏览器打开原作页面" onClick={() => void openExternal(s.url, flash)}>官方链接</button>
                 {s.preset && <button className="mini" onClick={() => { onApplyPreset(s); flash(`已应用规范「${s.name}」`); }}>应用此规范</button>}
                 <button className="mini" onClick={() => setCompareIds((ids) =>
                   ids.includes(s.id) ? ids.filter((x) => x !== s.id) : [...ids.slice(-1), s.id])}>
