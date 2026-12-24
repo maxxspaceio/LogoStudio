@@ -168,6 +168,26 @@ export default function App() {
   };
   const goManual = () => { setModuleId('manual'); goTab('layers'); };
   const [rightTab, setRightTab] = useState<RightTab>('props');
+  // 简洁/专业双模式（v0.7.0 渐进披露）：默认简洁，偏好持久化；?mode=pro|simple 覆盖（截图/回归）
+  const [uiMode, setUiMode] = useState<'simple' | 'pro'>(() => {
+    const q = new URLSearchParams(window.location.search).get('mode');
+    if (q === 'pro' || q === 'simple') return q;
+    try { return localStorage.getItem('logostudio-ui-mode') === 'pro' ? 'pro' : 'simple'; } catch { return 'simple'; }
+  });
+  const simple = uiMode === 'simple';
+  const switchUiMode = (m: 'simple' | 'pro') => {
+    setUiMode(m);
+    try { localStorage.setItem('logostudio-ui-mode', m); } catch { /* ignore */ }
+    if (m === 'simple') {
+      if (tool === 'pen') setTool('select');
+      if (rightTab === 'system' || rightTab === 'variants' || rightTab === 'checks') setRightTab('props');
+      if (moduleId === 'ai' && leftTab === 'recipes') goTab('auto');
+    }
+    flash(m === 'simple' ? '简洁模式：只显示核心功能，专业功能在「专业」模式' : '专业模式：全部功能已展开');
+  };
+  const [guideDismissed, setGuideDismissed] = useState(() => {
+    try { return localStorage.getItem('logostudio-guide-dismissed') === '1'; } catch { return false; }
+  });
   const [zoom, setZoom] = useState(0.92);
   const viewRef = useRef({ zoom: 0.92, pan: { x: 0, y: 0 }, scale: 1, dims: { w: 1024, h: 1024 } });
   const wheelAnchorRef = useRef<null | { clientX: number; clientY: number; ptX: number; ptY: number; nextScale: number }>(null);
@@ -1982,13 +2002,13 @@ export default function App() {
   const gridSize = gridMode === '8x8' ? (dims.w / 8) * scale : gridStep * scale;
 
   return (
-    <div className="app">
+    <div className={`app ui-${uiMode}`}>
       <header className="toolbar">
         <div className="toolbar-row titlebar" data-tauri-drag-region>
         <div className="titlebar-left">
         <div className="brand" data-tauri-drag-region>
           <img className="brand-mark" src="brand-mark.svg" alt="" aria-hidden />
-          <div><strong>解构坊 LogoStudio</strong><small>v0.6.1</small></div>
+          <div><strong>解构坊 LogoStudio</strong><small>v0.7.0</small></div>
         </div>
         {moduleId === 'manual' && dirtyTick && <span className="dirty-dot" title="有未导出保存的修改（自动保存已生效）" aria-label="未保存修改" />}
         {moduleId === 'manual' && (
@@ -2052,6 +2072,10 @@ export default function App() {
           )}
         </div>
         </>)}
+        <div className="seg ui-mode-seg" role="tablist" aria-label="界面模式" title="简洁模式只显示核心功能；专业模式展开全部">
+          <button role="tab" aria-selected={simple} className={simple ? 'on' : ''} onClick={() => switchUiMode('simple')}>简洁</button>
+          <button role="tab" aria-selected={!simple} className={!simple ? 'on' : ''} onClick={() => switchUiMode('pro')}>专业</button>
+        </div>
         <WindowControls getDirty={() => dirtyRef.current} />
         </div>
         </div>
@@ -2084,7 +2108,7 @@ export default function App() {
             });
           }}>选区</button>
         </div>
-        <div className="export-wrap">
+        {!simple && <div className="export-wrap">
           <button className="btn" aria-haspopup="menu" aria-expanded={viewOpen} title="视图：网格/安全区/构造层/解构/线框/标尺/吸附/对称"
             onClick={() => { setViewOpen((v) => !v); setExportOpen(false); }}>视图 ▾</button>
           {viewOpen && (
@@ -2115,20 +2139,35 @@ export default function App() {
               </div>
             </div>
           )}
-        </div>
-        <button className="btn" title="快捷键表（?）" onClick={() => setHelpOpen(true)}>快捷键</button>
+        </div>}
+        {!simple && <button className="btn" title="快捷键表（?）" onClick={() => setHelpOpen(true)}>快捷键</button>}
+        {simple && (
+          <button className="btn checks-badge" title="验收检查摘要，点击切专业模式看详情"
+            onClick={() => { switchUiMode('pro'); setRightTab('checks'); }}>
+            {checks.some((c) => c.status === 'warn') ? `验收 ⚠ ${checks.filter((c) => c.status === 'warn').length}` : '验收 ✓'}
+          </button>
+        )}
         </div>
         )}
       </header>
 
+      {simple && !guideDismissed && (
+        <div className="beginner-guide" role="note">
+          <span><b>新手三步</b>：1） 在灵感库选模板，或去 AI 生成 12 个候选　2） 回手工设计改文字和颜色　3） 点右上「导出」下载 PNG/SVG。更多功能切右上「专业」。</span>
+          <button className="mini" aria-label="关闭新手引导" onClick={() => {
+            setGuideDismissed(true);
+            try { localStorage.setItem('logostudio-guide-dismissed', '1'); } catch { /* ignore */ }
+          }}>知道了</button>
+        </div>
+      )}
       <div className={`workspace module-${moduleId}${moduleId === 'manual' ? ' with-rail' : ''}`}>
         {moduleId === 'manual' && (<>
         {(
           <nav className="tool-rail" aria-label="工具轨">
             <button className={tool === 'select' ? 'rail-btn on' : 'rail-btn'} title="选择 V：点选/Shift 多选/拖框"
               onClick={() => { setTool('select'); setPenDraft([]); }}>选择<span>V</span></button>
-            <button className={tool === 'pen' ? 'rail-btn on' : 'rail-btn'} title="钢笔 P：落锚点拖手柄，Enter 闭合"
-              onClick={() => { setTool('pen'); flash('钢笔：点击落锚点，拖动拉手柄，点首锚点或 Enter 闭合，Esc 取消'); }}>钢笔<span>P</span></button>
+            {!simple && <button className={tool === 'pen' ? 'rail-btn on' : 'rail-btn'} title="钢笔 P：落锚点拖手柄，Enter 闭合"
+              onClick={() => { setTool('pen'); flash('钢笔：点击落锚点，拖动拉手柄，点首锚点或 Enter 闭合，Esc 取消'); }}>钢笔<span>P</span></button>}
             <button className={tool === 'shape' ? 'rail-btn on' : 'rail-btn'} aria-haspopup="menu" aria-expanded={shapeFlyout}
               title="形状 R：点选形状后在画布拖拽绘制"
               onClick={() => { setTool('shape'); setShapeFlyout((v) => !v); }}>形状<span>R</span></button>
@@ -2701,7 +2740,8 @@ export default function App() {
 
         <aside className="panel right">
           <nav className="tabs">
-            {([['props', '属性'], ['system', '设计系统'], ['variants', '变体快照'], ['checks', '验收']] as [RightTab, string][]).map(([id, label]) => (
+            {(([['props', '属性'], ['system', '设计系统'], ['variants', '变体快照'], ['checks', '验收']] as [RightTab, string][])
+              .filter(([id]) => !simple || id === 'props')).map(([id, label]) => (
               <button key={id} className={rightTab === id ? 'tab on' : 'tab'} title={label} onClick={() => setRightTab(id)}>
                 {label}{id === 'checks' && checks.some((c) => c.status === 'warn') ? ` (${checks.filter((c) => c.status === 'warn').length})` : ''}
               </button>
@@ -3049,7 +3089,7 @@ export default function App() {
         </aside>
         </>)}
         <div className="ai-keepalive" hidden={moduleId !== 'ai'}>
-          {visitedTabsAll.includes('recipes') && (
+          {!simple && visitedTabsAll.includes('recipes') && (
             <div className="ai-module" hidden={leftTab !== 'recipes'}>
               <Suspense fallback={<p className="hint">面板加载中…</p>}>
                 <RecipePanel key={recipeOpenId ?? 'default'} flash={flash} hint={recipeHint} initialOpenId={recipeOpenId}
@@ -3061,8 +3101,8 @@ export default function App() {
               </Suspense>
             </div>
           )}
-          {visitedTabsAll.includes('auto') && (
-            <div className="ai-module" hidden={leftTab !== 'auto'}>
+          {(simple || visitedTabsAll.includes('auto')) && (
+            <div className="ai-module" hidden={!simple && leftTab !== 'auto'}>
               <Suspense fallback={<p className="hint">面板加载中…</p>}>
                 <AutoPanel header={(<nav className="tabs ai-tabs" aria-label="AI 生成页签">
               {tabsOfModule('ai').map(({ id, label }) => (

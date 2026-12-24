@@ -186,7 +186,7 @@ export function LayerProps({ layer, onPatch, onDuplicate, onDelete, artboard = {
             onChange={(v) => onPatch({ innerRatio: v / 100 }, `inner-${layer.id}`)} format={(v) => `${Math.round(v)}%`} />
         )}
       </>}
-      <h3>阴影、高光与贴纸描边</h3>
+      <div className="adv-block"><h3>阴影、高光与贴纸描边</h3>
       <SliderField label="阴影模糊" value={layer.shadowBlur} min={0} max={120} onChange={(v) => onPatch({ shadowBlur: v }, `sb-${layer.id}`)} />
       <SliderField label="阴影偏移 Y" value={layer.shadowY} min={-60} max={80} onChange={(v) => onPatch({ shadowY: v }, `sy-${layer.id}`)} />
       <SliderField label="阴影不透明" value={layer.shadowOpacity} min={0} max={1} step={0.01} onChange={(v) => onPatch({ shadowOpacity: v }, `so-${layer.id}`)} format={(v) => v.toFixed(2)} />
@@ -194,6 +194,7 @@ export function LayerProps({ layer, onPatch, onDuplicate, onDelete, artboard = {
       <SliderField label="顶部高光" value={layer.gloss} min={0} max={1} step={0.01} onChange={(v) => onPatch({ gloss: v }, `gloss-${layer.id}`)} format={(v) => v.toFixed(2)} />
       <SliderField label="贴纸描边宽" value={layer.stickerWidth} min={0} max={60} onChange={(v) => onPatch({ stickerWidth: v }, `sticker-${layer.id}`)} />
       {layer.stickerWidth > 0 && <ColorField label="贴纸描边色" value={layer.stickerColor} onChange={(v) => onPatch({ stickerColor: v }, `stc-${layer.id}`)} />}
+      </div>
       {layer.type === 'text' && <>
         <h3>文字</h3>
         <textarea id="text-content-input" className="prompt-box" rows={2} value={layer.text ?? ''} aria-label="文字内容" onChange={(e) => onPatch({ text: e.target.value }, `text-${layer.id}`)} />
@@ -219,7 +220,7 @@ export function LayerProps({ layer, onPatch, onDuplicate, onDelete, artboard = {
               onClick={() => onPatch({ textAlign: id })}>{label}</button>
           ))}
         </div>
-        <h4 className="sub-h">路径文字</h4>
+        <div className="adv-block"><h4 className="sub-h">路径文字</h4>
         <div className="seg">
           {([['none', '直排'], ['arc-up', '上弧'], ['arc-down', '下弧'], ['circle', '环形']] as const).map(([id, label]) => (
             <button key={id} className={(layer.textPath ?? 'none') === id ? 'on' : ''}
@@ -233,6 +234,7 @@ export function LayerProps({ layer, onPatch, onDuplicate, onDelete, artboard = {
             format={(v) => `${Math.round(v)}%`} />
         )}
         <p className="hint">多行文字直接回车换行（路径文字合并为单行）。文字转轮廓在绘制操作面板。</p>
+        </div>
       </>}
       {layer.type === 'mascot' && <>
         <h3>吉祥物脸</h3>

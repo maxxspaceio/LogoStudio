@@ -1023,3 +1023,25 @@ h1, h2, h3, .brand strong, .panel-body h3 { font-family: "Manrope", "PingFang SC
 .check-fix .btn { white-space: normal; height: auto; min-height: 28px; }
 /* 根因：全局 .warn（预览注记 max-width:120px+nowrap+ellipsis）撞 .check-card.warn */
 .check-card.warn { max-width: none; white-space: normal; overflow: visible; text-overflow: clip; }
+
+/* v0.7.0 简洁/专业双模式 */
+.ui-mode-seg { flex: none; }
+.ui-mode-seg button { padding: 4px 12px; font-size: 12px; }
+.beginner-guide {
+  display: flex; align-items: center; gap: 12px; padding: 8px 14px;
+  background: rgba(239,101,81,.12); border-bottom: 1px solid var(--line);
+  color: var(--ink); font-size: 12.5px; line-height: 1.5;
+}
+.beginner-guide span { flex: 1; }
+.checks-badge { font-weight: 600; }
+.adv-expander { display: none; margin-top: 14px; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.adv-expander summary { cursor: pointer; color: var(--muted); font-size: 12.5px; font-weight: 600; }
+.app.ui-simple .adv-expander { display: block; }
+.app.ui-simple .draw-panel,
+.app.ui-simple .construction-panel,
+.app.ui-simple .import-panel,
+.app.ui-simple .trace-panel,
+.app.ui-simple .ai-tabs,
+.app.ui-simple .adv-block { display: none !important; }
+.app.ui-simple .insp-tabs .tab:nth-child(3),
+.app.ui-simple .insp-tabs .tab:nth-child(4) { opacity: .55; }

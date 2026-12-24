@@ -112,7 +112,7 @@ export function AutoPanel({ onLoad, onMarkSelected, flash, header }: {
       <div className="panel-body">
       <h3>自动生成（本地规则 · 无需 Key）</h3>
       <p className="hint"><span className="offline-badge">离线可用</span> 本地规则引擎 · 无需 API Key</p>
-      <div className="seg" role="tablist" aria-label="生成模式">
+      <div className="seg gen-mode-seg adv-block" role="tablist" aria-label="生成模式">
         <button className={genMode === 'logo' ? 'on' : ''} onClick={() => setGenMode('logo')}>通用 Logo</button>
         <button className={genMode === 'ip' ? 'on' : ''} onClick={() => setGenMode('ip')}>IP 吉祥物</button>
       </div>
@@ -298,7 +298,7 @@ export function AutoPanel({ onLoad, onMarkSelected, flash, header }: {
           ); })}
         </div>
       </>}
-      <h3>AI 提示词生成（给外部图像模型）</h3>
+      <div className="adv-block"><h3>AI 提示词生成（给外部图像模型）</h3>
       <p className="hint">{genMode === 'ip'
         ? 'IP 提示词只描述方形角色图片本身（不提标志类词汇）；建议用顶级图像模型，一次生成、全部交付、不反复筛选，结果因模型而异。'
         : '离线生成结构化英文提示词；结果不在应用内生成，除非使用下方自备 Key 的 AI。'}</p>
@@ -328,6 +328,10 @@ export function AutoPanel({ onLoad, onMarkSelected, flash, header }: {
           });
           flash('AI 方案已载入画布');
         }} />
+      </details></div>
+      <details className="adv-expander">
+        <summary>高级设置（IP 吉祥物 / 提示词 / 自备 Key / 配方）</summary>
+        <p className="hint">这些是专业功能：切顶栏「专业」模式后，生成配方、IP 吉祥物、提示词生成与自备 Key 全部展开。</p>
       </details>
     </main>
   </>);
