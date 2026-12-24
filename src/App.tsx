@@ -1927,21 +1927,24 @@ export default function App() {
     <div className="app">
       <header className="toolbar">
         <div className="toolbar-row titlebar" data-tauri-drag-region>
+        <div className="titlebar-left">
         <div className="brand" data-tauri-drag-region>
           <img className="brand-mark" src="brand-mark.svg" alt="" aria-hidden />
-          <div><strong>解构坊 LogoStudio</strong><small>v0.6.0</small></div>
+          <div><strong>解构坊 LogoStudio</strong><small>v0.6.1</small></div>
         </div>
         {moduleId === 'manual' && dirtyTick && <span className="dirty-dot" title="有未导出保存的修改（自动保存已生效）" aria-label="未保存修改" />}
         {moduleId === 'manual' && (
           <input className="project-name" value={project.name} aria-label="工程名"
             onChange={(e) => mutate((p) => { p.name = e.target.value; }, 'rename-project')} />
         )}
+        </div>
         <div className="module-seg" role="tablist" aria-label="三大模块">
             {MODULES.map((m) => (
               <button key={m.id} role="tab" aria-selected={moduleId === m.id} title={m.hint}
                 className={moduleId === m.id ? 'on' : ''} onClick={() => switchModule(m.id)}>{m.label}</button>
             ))}
           </div>
+        <div className="titlebar-right" data-tauri-drag-region>
         {moduleId === 'manual' && (<>
         <button className="btn" title="新建空白工程（App 图标画板）" onClick={() => {
           if (!confirmOverwrite('新建空白工程')) return;
@@ -1991,8 +1994,8 @@ export default function App() {
           )}
         </div>
         </>)}
-        {moduleId !== 'manual' && <span className="titlebar-spacer" data-tauri-drag-region />}
         <WindowControls getDirty={() => dirtyRef.current} />
+        </div>
         </div>
         {moduleId === 'manual' && (
         <div className="toolbar-row">

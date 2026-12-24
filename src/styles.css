@@ -680,7 +680,7 @@ h1, h2, h3, .brand strong, .panel-body h3 { font-family: "Manrope", "PingFang SC
 }
 .project-name:focus { border-color: var(--line-strong); outline: none; }
 .module-seg {
-  display: flex; gap: 2px; padding: 3px; margin: 0 auto; flex: none;
+  display: flex; gap: 2px; padding: 3px; margin: 0; flex: none;
   background: #0f0e0d; border: 1px solid var(--line); border-radius: 8px;
 }
 .module-seg button {
@@ -889,6 +889,10 @@ h1, h2, h3, .brand strong, .panel-body h3 { font-family: "Manrope", "PingFang SC
 
 /* v0.6.0 三模块独立界面 + 自定义标题栏 */
 .titlebar { -webkit-app-region: drag; }
+/* 模块切换严格居中：1fr/auto/1fr 三栏，左右内容多少不影响中栏位置 */
+.toolbar-row.titlebar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
+.titlebar-left { display: flex; align-items: center; gap: 8px; min-width: 0; justify-self: start; }
+.titlebar-right { display: flex; align-items: center; gap: 8px; min-width: 0; justify-self: end; align-self: stretch; }
 .titlebar button, .titlebar input, .titlebar .module-seg { -webkit-app-region: no-drag; }
 .titlebar-spacer { flex: 1; align-self: stretch; min-width: 24px; }
 .window-controls { display: flex; gap: 2px; margin-left: auto; flex: none; -webkit-app-region: no-drag; }
