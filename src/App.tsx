@@ -88,7 +88,11 @@ export default function App() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const selectedId = selectedIds[selectedIds.length - 1] ?? null;
   const setSelectedId = (id: string | null) => setSelectedIds(id ? [id] : []);
-  const [tool, setTool] = useState<'select' | 'pen' | 'hand' | 'eyedropper'>('select');
+  const [tool, setTool] = useState<'select' | 'pen' | 'hand' | 'eyedropper' | 'shape' | 'text'>('select');
+  const [shapeType, setShapeType] = useState<LayerType>('rect');
+  const [shapeFlyout, setShapeFlyout] = useState(false);
+  const [shapeDraft, setShapeDraft] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const shapeDragRef = useRef<null | { x0: number; y0: number }>(null);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const panRef = useRef<null | { sx: number; sy: number; px: number; py: number }>(null);
   const [penDraft, setPenDraft] = useState<{ x: number; y: number; hIn: [number, number] | null; hOut: [number, number] | null }[]>([]);
@@ -333,7 +337,7 @@ export default function App() {
     return true;
   };
 
-  const addLayer = (layer: Layer) => {
+  const addLayer = (layer: Layer, opts?: { keepPosition?: boolean }) => {
     // 换符号：选中 glyph/element 且开启替换时，保留变换与填充
     if (swapMode && selected && (selected.type === 'glyph' || selected.type === 'element') &&
         (layer.type === 'glyph' || layer.type === 'element')) {
@@ -343,9 +347,11 @@ export default function App() {
       flash(`已替换符号为「${layer.name}」（保留位置与颜色）`);
       return;
     }
-    const dimsAdd = artboardOf(projectRef.current);
-    layer.x = Math.round((dimsAdd.w - layer.w) / 2);
-    layer.y = Math.round((dimsAdd.h - layer.h) / 2);
+    if (!opts?.keepPosition) {
+      const dimsAdd = artboardOf(projectRef.current);
+      layer.x = Math.round((dimsAdd.w - layer.w) / 2);
+      layer.y = Math.round((dimsAdd.h - layer.h) / 2);
+    }
     const layers = [layer];
     if (symmetry !== 'off') {
       const dimsNow = artboardOf(projectRef.current);
@@ -436,7 +442,7 @@ export default function App() {
 
 
   const onLayerPointerDown = (e: React.PointerEvent, layer: Layer, mode: 'move' | 'resize' | 'rotate') => {
-    if (tool === 'pen') return;
+    if (tool === 'pen' || tool === 'shape' || tool === 'text') return;
     e.stopPropagation();
     if (layer.locked) { flash('图层已锁定（图层列表点「锁」解锁）'); return; }
     if (e.shiftKey && mode === 'move') {
@@ -482,6 +488,29 @@ export default function App() {
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
       return;
     }
+    if (tool === 'text') {
+      const w = Math.min(520, dims.w * 0.7), h = 220;
+      const layer = makeLayer('text', {
+        name: '文字', text: '文字',
+        x: Math.round(Math.max(0, Math.min(pt[0], dims.w - w))),
+        y: Math.round(Math.max(0, Math.min(pt[1], dims.h - h))),
+        w: Math.round(w), h, fillType: 'solid', c1: '#23201B',
+      });
+      addLayer(layer, { keepPosition: true });
+      setTool('select');
+      flash('文字图层已创建，在右侧检查器编辑内容');
+      setTimeout(() => {
+        const el = document.getElementById('text-content-input') as HTMLTextAreaElement | null;
+        el?.focus(); el?.select();
+      }, 80);
+      return;
+    }
+    if (tool === 'shape') {
+      shapeDragRef.current = { x0: pt[0], y0: pt[1] };
+      setShapeDraft({ x: pt[0], y: pt[1], w: 0, h: 0 });
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      return;
+    }
     marqueeRef.current = { x0: pt[0], y0: pt[1], shift: e.shiftKey, moved: false };
     marqueeRectRef.current = { x0: pt[0], y0: pt[1], x1: pt[0], y1: pt[1] };
     setMarquee(marqueeRectRef.current);
@@ -492,6 +521,15 @@ export default function App() {
   const handlePointerMove = (clientX: number, clientY: number, shiftKey: boolean) => {
     if (panRef.current) {
       setPan({ x: panRef.current.px + clientX - panRef.current.sx, y: panRef.current.py + clientY - panRef.current.sy });
+      return;
+    }
+    if (shapeDragRef.current) {
+      const pt = boardPoint(clientX, clientY);
+      const { x0, y0 } = shapeDragRef.current;
+      setShapeDraft({
+        x: Math.min(x0, pt[0]), y: Math.min(y0, pt[1]),
+        w: Math.abs(pt[0] - x0), h: Math.abs(pt[1] - y0),
+      });
       return;
     }
     if (tool === 'pen' && penDragRef.current) {
@@ -679,6 +717,21 @@ export default function App() {
       return;
     }
     if (panRef.current) { panRef.current = null; return; }
+    if (shapeDragRef.current) {
+      const { x0, y0 } = shapeDragRef.current;
+      shapeDragRef.current = null;
+      const d = shapeDraft;
+      setShapeDraft(null);
+      const label = SHAPES.find((x) => x.type === shapeType)?.label ?? '形状';
+      const w = d && d.w >= 16 ? Math.round(d.w) : 280;
+      const h = d && d.h >= 16 ? Math.round(d.h) : 280;
+      const x = d && d.w >= 16 ? Math.round(d.x) : Math.round(x0 - w / 2);
+      const y = d && d.h >= 16 ? Math.round(d.y) : Math.round(y0 - h / 2);
+      addLayer(makeLayer(shapeType, { name: label, x, y, w, h }), { keepPosition: true });
+      setTool('select');
+      flash(`${label}已创建`);
+      return;
+    }
     if (penDragRef.current) { penDragRef.current = false; return; }
     if (anchorDragRef.current) {
       dirtyRef.current = true;
@@ -1414,6 +1467,9 @@ export default function App() {
         flash(`已粘贴 ${copies.length} 个图层`);
         return;
       }
+      if ((tool === 'shape' || tool === 'text') && e.key === 'Escape') {
+        shapeDragRef.current = null; setShapeDraft(null); setShapeFlyout(false); setTool('select'); return;
+      }
       if (tool === 'pen') {
         if (e.key === 'Escape') { setPenDraft([]); setTool('select'); return; }
         if (e.key === 'Enter') { e.preventDefault(); finishPen(penDraft.length >= 3); return; }
@@ -1448,6 +1504,8 @@ export default function App() {
         return;
       }
       if (e.key.toLowerCase() === 'i' && !mod && !e.shiftKey) { setTool('eyedropper'); flash('吸管：点击画布取色，应用到选中图层并加入色板'); return; }
+      if (e.key.toLowerCase() === 'r' && !mod && !e.shiftKey) { setTool('shape'); flash('形状：在画布上拖拽绘制，Esc 取消'); return; }
+      if (e.key.toLowerCase() === 't' && !mod && !e.shiftKey) { setTool('text'); flash('文字：点击画布放置文字图层，Esc 取消'); return; }
       if (e.key === '?' && !mod) { setHelpOpen(true); return; }
       if (!selectedIds.length) return;
       if (e.key === 'Delete') {
@@ -2071,15 +2129,30 @@ export default function App() {
               onClick={() => { setTool('select'); setPenDraft([]); }}>选择<span>V</span></button>
             <button className={tool === 'pen' ? 'rail-btn on' : 'rail-btn'} title="钢笔 P：落锚点拖手柄，Enter 闭合"
               onClick={() => { setTool('pen'); flash('钢笔：点击落锚点，拖动拉手柄，点首锚点或 Enter 闭合，Esc 取消'); }}>钢笔<span>P</span></button>
-            <button className="rail-btn" title="形状与组件库" onClick={() => goTab('components')}>形状</button>
-            <button className="rail-btn" title="插入文字图层"
-              onClick={() => addLayer(makeLayer('text', { name: '文字', x: 262, y: 362, w: 500, h: 300, fillType: 'solid', c1: '#23201B' }))}>文字</button>
+            <button className={tool === 'shape' ? 'rail-btn on' : 'rail-btn'} aria-haspopup="menu" aria-expanded={shapeFlyout}
+              title="形状 R：点选形状后在画布拖拽绘制"
+              onClick={() => { setTool('shape'); setShapeFlyout((v) => !v); }}>形状<span>R</span></button>
+            <button className={tool === 'text' ? 'rail-btn on' : 'rail-btn'} title="文字 T：点击画布放置文字图层"
+              onClick={() => { setTool('text'); setShapeFlyout(false); flash('文字：点击画布放置文字图层，Esc 取消'); }}>文字<span>T</span></button>
             <button className={tool === 'hand' ? 'rail-btn on' : 'rail-btn'} title="抓手 H：拖动画布平移"
               onClick={() => setTool('hand')}>抓手<span>H</span></button>
             <button className={tool === 'eyedropper' ? 'rail-btn on' : 'rail-btn'} title="吸管 I：点击画布取色，应用到选中图层并加入色板"
               onClick={() => { setTool('eyedropper'); flash('吸管：点击画布取色'); }}>吸管<span>I</span></button>
-            <button className="rail-btn" title="复位画布平移并适配窗口" onClick={() => { setPan({ x: 0, y: 0 }); manualZoomRef.current = false; fitZoom(); }}>复位</button>
+            <button className="rail-btn" title="复位视图：平移归零并适配窗口" onClick={() => {
+              const alreadyFit = pan.x === 0 && pan.y === 0 && !manualZoomRef.current;
+              setPan({ x: 0, y: 0 }); manualZoomRef.current = false; fitZoom();
+              flash(alreadyFit ? '已是适配视图' : '视图已复位（适配窗口）');
+            }}>复位</button>
           </nav>
+        )}
+        {moduleId === 'manual' && shapeFlyout && (
+          <div className="shape-flyout" role="menu" aria-label="选择形状">
+            {SHAPES.filter((x) => x.type !== 'text' && x.type !== 'mascot').map((x) => (
+              <button key={x.type} role="menuitem" className={shapeType === x.type ? 'on' : ''}
+                onClick={() => { setShapeType(x.type); setTool('shape'); setShapeFlyout(false); flash(`${x.label}：在画布上拖拽绘制，Esc 取消`); }}>{x.label}</button>
+            ))}
+            <button className="flyout-lib" onClick={() => { setShapeFlyout(false); goTab('components'); }}>打开组件库…</button>
+          </div>
         )}
         <aside className="panel left">
           <nav className="tabs">
@@ -2511,6 +2584,12 @@ export default function App() {
               )}
               {smartLines.x !== undefined && <div className="smart-line vertical" style={{ left: smartLines.x * scale }} />}
               {smartLines.y !== undefined && <div className="smart-line horizontal" style={{ top: smartLines.y * scale }} />}
+              {shapeDraft && shapeDraft.w > 2 && (
+                <div className="shape-draft" style={{
+                  left: shapeDraft.x * scale, top: shapeDraft.y * scale,
+                  width: shapeDraft.w * scale, height: shapeDraft.h * scale,
+                }} />
+              )}
               {marquee && (
                 <div className="marquee" style={{
                   left: Math.min(marquee.x0, marquee.x1) * scale,

@@ -196,7 +196,7 @@ export function LayerProps({ layer, onPatch, onDuplicate, onDelete, artboard = {
       {layer.stickerWidth > 0 && <ColorField label="贴纸描边色" value={layer.stickerColor} onChange={(v) => onPatch({ stickerColor: v }, `stc-${layer.id}`)} />}
       {layer.type === 'text' && <>
         <h3>文字</h3>
-        <textarea className="prompt-box" rows={2} value={layer.text ?? ''} aria-label="文字内容" onChange={(e) => onPatch({ text: e.target.value }, `text-${layer.id}`)} />
+        <textarea id="text-content-input" className="prompt-box" rows={2} value={layer.text ?? ''} aria-label="文字内容" onChange={(e) => onPatch({ text: e.target.value }, `text-${layer.id}`)} />
         <div className="align-row">
           <button className="btn small" onClick={() => onPatch({ text: (layer.text ?? '').toUpperCase() })}>大写</button>
           <button className="btn small" onClick={() => onPatch({ text: (layer.text ?? '').toLowerCase() })}>小写</button>

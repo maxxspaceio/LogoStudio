@@ -995,3 +995,31 @@ h1, h2, h3, .brand strong, .panel-body h3 { font-family: "Manrope", "PingFang SC
 .center > .ruler-x { left: 20px; right: 0; top: 0; height: 20px; }
 .center > .ruler-y { left: 0; top: 20px; width: 20px; }
 .center > .ruler { font-family: "Geist Mono", monospace; }
+
+/* v0.6.1 工具轨形状/文字 + 验收卡文字完整显示 */
+.workspace.with-rail { position: relative; }
+.shape-flyout {
+  position: absolute; left: 68px; top: 118px; z-index: 40; width: 168px;
+  background: #211f1e; border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: var(--shadow-float); padding: 6px; display: grid; gap: 2px;
+}
+.shape-flyout button {
+  text-align: left; padding: 7px 10px; border: 0; border-radius: 6px;
+  background: transparent; color: var(--ink); font-size: 12.5px; cursor: pointer;
+}
+.shape-flyout button:hover { background: #363433; }
+.shape-flyout button.on { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.shape-flyout .flyout-lib { color: var(--muted); border-top: 1px solid var(--line); border-radius: 0 0 6px 6px; }
+.shape-draft {
+  position: absolute; z-index: 8; pointer-events: none;
+  border: 1.5px dashed var(--accent); background: rgba(239,101,81,.14); border-radius: 4px;
+}
+.panel { min-width: 0; }
+.panel-body { overflow-x: hidden; min-width: 0; }
+.check-card { min-width: 0; overflow-wrap: anywhere; }
+.check-card b, .check-card p, .check-card small {
+  white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere;
+}
+.check-fix .btn { white-space: normal; height: auto; min-height: 28px; }
+/* 根因：全局 .warn（预览注记 max-width:120px+nowrap+ellipsis）撞 .check-card.warn */
+.check-card.warn { max-width: none; white-space: normal; overflow: visible; text-overflow: clip; }
